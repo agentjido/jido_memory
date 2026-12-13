@@ -126,7 +126,7 @@ defmodule Jido.Memory.ReasoningVerifier do
          true <-
            Enum.all?(flow.components, fn {_, component} -> match?(%{kind: :call, call: %{kind: :action}}, component) end),
          {:ok, dependencies} <- Flow.dependencies(flow),
-         false <- reads_result?([model], recall, dependencies, MapSet.new()) do
+         false <- reads_result?([model], recall, dependencies, %{}) do
       "The step #{inspect(model)} bypasses the context from step #{inspect(recall)}. " <>
         "Pass the recall context or build the model context from the recalled records."
     else
@@ -140,11 +140,11 @@ defmodule Jido.Memory.ReasoningVerifier do
   defp reads_result?([source | _], source, _dependencies, _visited), do: true
 
   defp reads_result?([step | remaining], source, dependencies, visited) do
-    if MapSet.member?(visited, step) do
+    if Map.has_key?(visited, step) do
       reads_result?(remaining, source, dependencies, visited)
     else
       %{references: references} = Map.fetch!(dependencies, step)
-      reads_result?(references ++ remaining, source, dependencies, MapSet.put(visited, step))
+      reads_result?(references ++ remaining, source, dependencies, Map.put(visited, step, true))
     end
   end
 

@@ -22,6 +22,7 @@ defmodule JidoMemory.MixProject do
       description: @description,
       docs: docs(),
       package: package(),
+      dialyzer: [plt_add_apps: [:ex_unit]],
       # Testing
       test_coverage: [tool: ExCoveralls, summary: [threshold: 0]]
     ]
