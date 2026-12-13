@@ -19,14 +19,15 @@ defmodule Jido.Memory.Actions.Access do
   """
 
   alias Jido.{Joi, Memory}
+  alias Jido.Memory.Actions.Identifier
 
   use Jido.Action,
     name: "jido_memory_access",
     schema:
       Joi.object(%{
         kind: Joi.enum([:source, :index, :graph]),
-        name: Joi.atom(),
-        operation: Joi.atom(),
+        name: Identifier.schema(),
+        operation: Identifier.schema(),
         input: Joi.map() |> Joi.default(%{})
       })
 

@@ -13,7 +13,7 @@ defmodule Jido.Memory.Testing.MemoryCase do
   @type session :: term()
   @type memory_record :: %{key: String.t(), value: map(), source_signal_id: String.t()}
 
-  @callback open(ExUnit.Callbacks.context(), :primary | :secondary) :: {:ok, session()} | {:error, term()}
+  @callback open(map(), :primary | :secondary) :: {:ok, session()} | {:error, term()}
   @callback remember(session(), String.t(), map()) :: {:ok, session(), String.t()} | {:error, term()}
   @callback recall(session(), keyword()) :: {:ok, [memory_record()]} | {:error, term()}
   @callback forget(session(), String.t()) :: {:ok, session()} | {:error, term()}
