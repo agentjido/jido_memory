@@ -11,7 +11,7 @@ defmodule JidoMemory.Examples.MemPalace.MixProject do
         {:jido_memory, path: "../../.."},
         {:ecto_sql, "~> 3.14"},
         {:ecto_sqlite3, "~> 0.26.0"},
-        {:postgrex, "~> 0.22.0"},
+        {:postgrex, "~> 0.23.1"},
         {:zoi, "~> 0.19.0"}
       ]
     ]
@@ -24,7 +24,12 @@ defmodule JidoMemory.Examples.MemPalace.MixProject do
       ~w(helpers record query hit ingest_request ingest_result capabilities capability_set
          provider_info provider_registry provider scope explanation retrieve_result consolidation_result)
 
-    palace = System.get_env("MEMORY_MEMPALACE_PATH", Path.expand("../../../../jido_memory_mempalace", __DIR__))
+    palace =
+      System.get_env(
+        "MEMORY_MEMPALACE_PATH",
+        Path.expand("../../../../jido_memory_mempalace", __DIR__)
+      )
+
     source = Path.join(palace, "lib/jido/memory")
     legacy = Path.join(palace, "deps/jido_memory/lib/jido_memory")
 
