@@ -10,7 +10,7 @@ defmodule JidoMemory.Examples.Ecto.MixProject do
         {:jido_memory, path: "../../.."},
         {:ecto_sql, "~> 3.14"},
         {:ecto_sqlite3, "~> 0.26.0"},
-        {:postgrex, "~> 0.22.0"}
+        {:postgrex, "~> 0.23.1"}
       ]
     ]
   end

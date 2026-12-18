@@ -8,7 +8,12 @@ defmodule JidoMemory.Examples.KG.MixProject do
       app: :jido_memory_kg_examples,
       version: "0.1.0",
       elixir: "~> 1.18",
-      deps: [{:jido_memory, path: "../../.."}, triple_store()]
+      deps: [
+        {:jido_memory, path: "../../.."},
+        # RDF 2 pins Decimal 2. Keep TripleStore on its supported RDF API.
+        {:decimal, "~> 3.2.1", override: true},
+        triple_store()
+      ]
     ]
   end
 
