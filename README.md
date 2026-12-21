@@ -36,6 +36,49 @@ that fetch or index evidence. See the
 for an Agent that fetches a Git document, indexes it in Arcana, and uses it
 as evidence on a later Turn.
 
+## Write a record and read the latest value
+
+Set `put: true` on a state collection to accept the `jido.memory.put`
+Signal. This lets a caller who can send Signals write that collection.
+Use the option only for trusted writers. Leave it off to keep writes
+behind your own domain Actions and `Memory.remember/3` directives.
+
+```elixir
+defmodule Juror do
+  use Jido.Agent, name: "juror", plugins: [Jido.Memory.Plugin]
+
+  memory do
+    collection :beliefs, max_entries: 6, put: true do
+      schema Jido.Joi.object(%{note: Jido.Joi.string()})
+    end
+  end
+end
+
+alias Jido.Memory
+juror = Juror.instantiate!(id: "lee")
+:empty = Memory.latest(juror, :beliefs)
+{:ok, next} = Memory.put(juror, :beliefs, "1", %{note: "Need another source"})
+{:ok, %{note: "Need another source"}} = Memory.latest(next, :beliefs)
+{:error, {:unknown_collection, :other}} = Memory.latest(next, :other)
+```
+
+Each local call runs an Agent Turn. Keep the returned Agent. A repeat
+write to the same key replaces that record and moves it to the front.
+Use `Memory.recall/3` for the key, value and source Signal ID.
+
+For an AgentServer, send the write Signal to the running instance.
+The server validates and commits the change. Check the Turn status
+before reading the committed snapshot.
+
+```elixir
+{:ok, signal} = Memory.put_signal(:beliefs, "2", %{note: "Source confirmed"})
+{:ok, %{status: :committed}} = Jido.AgentServer.call(server, signal)
+{:ok, %{note: "Source confirmed"}} = Memory.latest(Jido.AgentServer.snapshot(server).agent, :beliefs)
+```
+
+See the [Agent and server tests](test/jido_memory/access_test.exs) for
+replacement, failed writes and isolation. External collections stay read-only.
+
 ## Jido v2 reference
 
 Use the [previous source and docs](https://github.com/agentjido/jido_memory/tree/09e2ddbf0a35ec54349b5c5d4f36ca369ceaa7d7) for the
