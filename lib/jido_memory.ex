@@ -14,11 +14,16 @@ defmodule Jido.Memory do
   Turn. Recall reads the state of an Agent or the state at the start of an
   Action's Turn. Each Agent instance owns its state-backed records.
 
+  Set `put: true` on an Agent state collection to enable the write
+  Signal used by `put/4` and `put_signal/3`. Use `latest/2` to read a value.
+  This route lets any caller who can send Signals write the selected collection.
+
   Use `external_collection` with a store binding for live, read-only access.
   The application owns writes and retention for external records.
   """
 
-  alias Jido.{Agent, Joi}
+  alias Jido.{Agent, Joi, Signal}
+  alias Jido.Memory.Actions.Put
   alias Jido.Memory.Directive.{Forget, Remember}
   alias Jido.Memory.Entry
   alias Jido.Memory.Plugin
@@ -28,6 +33,50 @@ defmodule Jido.Memory do
   @max_limit 100
 
   @type entry :: %{key: String.t(), value: map(), source_signal_id: String.t()}
+
+  @doc """
+  Writes a record in one Turn and returns the updated in-memory Agent.
+
+  Set `put: true` on the state collection to accept the `jido.memory.put`
+  Signal. Only expose this route to trusted writers. Other collections
+  still require an application Action that returns `remember/3`.
+
+  For a running AgentServer, send the Signal from `put_signal/3` to its
+  live address instead. A local command cannot update a running server.
+  """
+  @spec put(Agent.instance(), atom(), String.t(), map()) :: {:ok, Agent.instance()} | {:error, term()}
+  def put(%Agent{} = agent, collection, key, value) do
+    with :ok <- writable(agent, collection),
+         {:ok, signal} <- put_signal(collection, key, value),
+         {:ok, next, _directives} <- Agent.cmd(agent, signal) do
+      {:ok, next}
+    end
+  end
+
+  @doc "Builds the write Signal for an AgentServer or an explicit Agent Turn."
+  @spec put_signal(atom(), String.t(), map()) :: {:ok, Signal.t()} | {:error, term()}
+  def put_signal(collection, key, value) do
+    Signal.new(Put.signal_type(), %{collection: collection, key: key, value: value}, source: "/jido/memory")
+  end
+
+  @doc "Returns the newest value, `:empty` for no record, or a read error."
+  @spec latest(Agent.instance() | map(), atom()) :: {:ok, map()} | :empty | {:error, term()}
+  def latest(source, collection) do
+    case recall(source, collection, limit: 1) do
+      {:ok, [%{value: value}]} -> {:ok, value}
+      {:ok, []} -> :empty
+      {:error, _} = error -> error
+    end
+  end
+
+  @doc false
+  @spec writable(Agent.instance() | map(), atom()) :: :ok | {:error, term()}
+  def writable(source, name) do
+    with {:ok, collections, _, _} <- memory_view(source),
+         {:ok, definition} <- Plugin.fetch_collection(collections, name) do
+      if definition[:put] == true, do: :ok, else: {:error, {:put_disabled, name}}
+    end
+  end
 
   @doc "Builds a Directive that inserts or replaces a state-backed record by key."
   @spec remember(atom(), String.t(), map()) :: Remember.t()

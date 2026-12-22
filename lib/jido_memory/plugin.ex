@@ -41,6 +41,15 @@ defmodule Jido.Memory.Plugin do
   defp require_memory(collections, bindings) when map_size(collections) > 0 or map_size(bindings) > 0, do: :ok
   defp require_memory(_, _), do: invalid_config(@missing_memory)
 
+  @impl Jido.Agent.Extension
+  def derive_routes(%{collections: collections}) do
+    if Enum.any?(collections, fn {_, definition} -> definition[:put] == true end) do
+      [%{path: Jido.Memory.Actions.Put.signal_type(), handler: %{kind: :action, target: Jido.Memory.Actions.Put}}]
+    else
+      []
+    end
+  end
+
   @impl Jido.Plugin
   def state_spec(opts) do
     fields =
@@ -184,6 +193,9 @@ defmodule Jido.Memory.Plugin do
   end
 
   defp validate_collection(name, _collection), do: invalid_config("Invalid memory collection #{inspect(name)}")
+
+  defp validate_store(name, %{max_entries: _, put: true} = collection, fields),
+    do: validate_store(name, Map.delete(collection, :put), fields)
 
   defp validate_store(_name, %{max_entries: limit} = collection, _fields)
        when is_integer(limit) and limit > 0 and

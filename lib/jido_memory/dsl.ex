@@ -6,12 +6,13 @@ defmodule Jido.Memory.DSL do
 
   defmodule Collection do
     @moduledoc false
-    defstruct [:name, :schema, :max_entries, :store, :__spark_metadata__]
+    defstruct [:name, :schema, :max_entries, :store, :put, :__spark_metadata__]
 
     @type t :: %__MODULE__{
             name: atom(),
             schema: Jido.Joi.schema(),
             max_entries: pos_integer() | nil,
+            put: boolean() | nil,
             store: {module(), map()} | nil
           }
   end
@@ -43,7 +44,8 @@ defmodule Jido.Memory.DSL do
     schema: [
       name: [type: :atom, required: true],
       schema: [type: :any, required: true],
-      max_entries: [type: :pos_integer, required: true]
+      max_entries: [type: :pos_integer, required: true],
+      put: [type: :boolean, default: false]
     ]
   }
   @external_collection %Spark.Dsl.Entity{
@@ -161,6 +163,7 @@ defmodule Jido.Memory.DSL do
 
         data =
           case declaration do
+            %Collection{store: nil, put: true} -> data |> Map.delete(:store) |> Map.put(:put, true)
             %Collection{store: nil} -> Map.delete(data, :store)
             %Collection{} -> Map.delete(data, :max_entries)
             %Read{} -> data
