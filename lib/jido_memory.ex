@@ -86,7 +86,19 @@ defmodule Jido.Memory do
   @spec forget(atom(), String.t()) :: Forget.t()
   def forget(collection, key), do: %Forget{collection: collection, key: key}
 
-  @doc "Recalls records newest first. `:where` matches exact field values. `:limit` defaults to 20 and accepts 1–100."
+  @doc """
+  Recalls records newest first.
+
+  `:where` is a map from declared atom fields to scalar values, such as
+  `%{issue: "duplicate_charge"}`, and matches them exactly. A keyword list
+  returns `{:error, :invalid_filters}`. `:limit` defaults to 20 and accepts
+  1–100.
+
+  An Agent reads its state-backed collections. An `external_collection`
+  needs the context of an Action running in a live AgentServer and
+  otherwise returns `{:error, :live_memory_required}`. A store reply that
+  is not a valid record list returns `{:error, :invalid_store_records}`.
+  """
   @spec recall(Agent.instance() | map(), atom(), keyword()) :: {:ok, [entry()]} | {:error, term()}
   def recall(source, collection, opts \\ []) do
     with {:ok, collections, memory, runtime} <- memory_view(source),
@@ -160,10 +172,17 @@ defmodule Jido.Memory do
         {:ok, Enum.take(records, limit)}
 
       {adapter, config} when runtime == :live ->
-        with {:ok, records} <- adapter.recall(config, collection, where, limit, context) do
-          if valid_records?(records, definition.schema, where, limit),
-            do: {:ok, Enum.map(records, &Map.take(&1, [:key, :value, :source_signal_id]))},
-            else: {:error, :invalid_store_records}
+        case adapter.recall(config, collection, where, limit, context) do
+          {:ok, records} ->
+            if valid_records?(records, definition.schema, where, limit),
+              do: {:ok, Enum.map(records, &Map.take(&1, [:key, :value, :source_signal_id]))},
+              else: {:error, :invalid_store_records}
+
+          {:error, _reason} = error ->
+            error
+
+          _other ->
+            {:error, :invalid_store_records}
         end
 
       _ ->

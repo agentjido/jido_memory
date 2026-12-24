@@ -37,6 +37,7 @@ defmodule Jido.Memory.ExternalStoreTest do
     end
   end
 
+  @tag requirement: "external collections are read-only"
   test "an external collection is read-only and returns only canonical record fields" do
     start_supervised!({ETS, name: @binding.name})
     start_supervised!({Jido, name: __MODULE__.Runtime})
@@ -59,6 +60,91 @@ defmodule Jido.Memory.ExternalStoreTest do
 
     assert {:ok, %{reply: %{data: %{records: [@record]}}}} =
              AgentServer.call(server, ExternalAgent.read_signal!(%{}))
+  end
+
+  defmodule ReplyStore do
+    @moduledoc false
+    @behaviour Jido.Memory.Store
+
+    @impl true
+    def validate_config(%{reply: _}), do: :ok
+
+    @impl true
+    def recall(%{reply: reply}, _collection, _where, _limit, _context), do: reply
+  end
+
+  defmodule UntrustedStoreAgent do
+    use Jido.Agent, name: "untrusted_store_test", plugins: [Plugin]
+
+    @record %{key: "T-17", value: %{summary: "Refunded"}, source_signal_id: "resolved-17"}
+
+    memory do
+      external_collection :bare_ok, store: {ReplyStore, %{reply: :ok}} do
+        schema(Joi.object(%{summary: Joi.string()}))
+      end
+
+      external_collection :not_a_list, store: {ReplyStore, %{reply: {:ok, %{key: "T-17"}}}} do
+        schema(Joi.object(%{summary: Joi.string()}))
+      end
+
+      external_collection :paged, store: {ReplyStore, %{reply: {:ok, [], "next-page"}}} do
+        schema(Joi.object(%{summary: Joi.string()}))
+      end
+
+      external_collection :over_limit, store: {ReplyStore, %{reply: {:ok, [@record, %{@record | key: "T-18"}]}}} do
+        schema(Joi.object(%{summary: Joi.string()}))
+      end
+
+      external_collection :wrong_schema, store: {ReplyStore, %{reply: {:ok, [%{@record | value: %{summary: 17}}]}}} do
+        schema(Joi.object(%{summary: Joi.string()}))
+      end
+
+      external_collection :valid, store: {ReplyStore, %{reply: {:ok, [@record]}}} do
+        schema(Joi.object(%{summary: Joi.string()}))
+      end
+    end
+
+    routes do
+      signal_source("/tests/memory/untrusted")
+
+      route "test.untrusted.latest", as: :latest do
+        action %{}, schema: Joi.object(%{}), context: context do
+          {:ok,
+           %{
+             results:
+               Map.new(
+                 [:bare_ok, :not_a_list, :paged, :over_limit, :wrong_schema, :valid],
+                 &{&1, Memory.latest(context, &1)}
+               )
+           }}
+        end
+
+        state(:unchanged)
+        reply("test.untrusted.results", from: output())
+      end
+    end
+  end
+
+  @tag requirement: "recall returns only validated store records"
+  test "recall rejects a store reply that is not a valid record list" do
+    start_supervised!({Jido, name: __MODULE__.UntrustedRuntime})
+
+    assert {:ok, server} =
+             Jido.start_agent(__MODULE__.UntrustedRuntime, UntrustedStoreAgent.instantiate!(id: "untrusted"))
+
+    assert :ok = AgentServer.await_ready(server)
+
+    assert {:ok, %{reply: %{data: %{results: results}}}} =
+             AgentServer.call(server, UntrustedStoreAgent.latest_signal!(%{}))
+
+    assert results == %{
+             bare_ok: {:error, :invalid_store_records},
+             not_a_list: {:error, :invalid_store_records},
+             paged: {:error, :invalid_store_records},
+             over_limit: {:error, :invalid_store_records},
+             wrong_schema: {:error, :invalid_store_records},
+             valid: {:ok, %{summary: "Refunded"}}
+           }
   end
 
   test "external collections reject an Agent-state retention limit" do

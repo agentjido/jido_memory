@@ -40,4 +40,11 @@ defmodule Jido.Memory.AgentStateTest do
     assert {:ok, []} = Jido.Memory.recall(memory, :resolutions)
     assert {:error, {:unknown_collection, :other}} = Jido.Memory.recall(memory, :other)
   end
+
+  test "recall accepts limits from 1 to 100 and a filter map", %{memory: memory} do
+    for limit <- [1, 100], do: assert({:ok, []} = Jido.Memory.recall(memory, :resolutions, limit: limit))
+    for limit <- [0, 101], do: assert({:error, :invalid_limit} = Jido.Memory.recall(memory, :resolutions, limit: limit))
+
+    assert {:error, :invalid_filters} = Jido.Memory.recall(memory, :resolutions, where: [issue: "duplicate_charge"])
+  end
 end
