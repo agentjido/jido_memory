@@ -1,7 +1,7 @@
 # Instructions for Jido Memory
 
-This branch develops Jido Memory 2 for Jido v3. Use the previous Jido Memory
-1.x source for changes to the v2 provider API.
+`main` develops Jido Memory 2 for Jido v3. The `v2.x` branch holds Jido
+Memory 1.x and its provider API for Jido v2. Make v2 fixes there.
 
 - Use `Jido.Memory.Plugin` for Agent state, read grants, and named memory
   targets. Keep Spark declarations and translation in `Jido.Memory.DSL`.

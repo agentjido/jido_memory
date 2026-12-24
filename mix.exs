@@ -92,7 +92,7 @@ defmodule JidoMemory.MixProject do
         "docs/examples-ladder.md"
       ],
       main: "readme",
-      source_ref: "release/v3",
+      source_ref: "main",
       groups_for_extras: [
         Guides: ["guides/upgrading_to_2.md", "docs/examples-ladder.md"],
         Design: ["docs/plans/jido-v3-memory-dsl.md"],

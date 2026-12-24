@@ -2,7 +2,7 @@
 
 [![Hex.pm](https://img.shields.io/hexpm/v/jido_memory.svg)](https://hex.pm/packages/jido_memory)
 [![Hex Docs](https://img.shields.io/badge/hex-docs-lightgreen.svg)](https://hexdocs.pm/jido_memory/)
-[![CI](https://github.com/agentjido/jido_memory/actions/workflows/ci.yml/badge.svg?branch=release%2Fv3)](https://github.com/agentjido/jido_memory/actions/workflows/ci.yml)
+[![CI](https://github.com/agentjido/jido_memory/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agentjido/jido_memory/actions/workflows/ci.yml)
 [![License](https://img.shields.io/hexpm/l/jido_memory.svg)](https://github.com/agentjido/jido_memory/blob/main/LICENSE)
 [![Website](https://img.shields.io/badge/website-jido.run-0f172a.svg)](https://jido.run)
 [![Ecosystem](https://img.shields.io/badge/ecosystem-jido.run-0ea5e9.svg)](https://jido.run/ecosystem)
@@ -10,18 +10,18 @@
 
 `Jido.Memory` is the memory integration package for `Jido.Agent`.
 
-This branch develops Jido Memory **2.0.0** for Jido v3. The
+`main` develops Jido Memory **2.0.0** for Jido v3. The
 [upgrade guide](guides/upgrading_to_2.md) lists the API changes and legacy
 provider pins.
 
 ## Installation
 
-Hex has only the 1.x releases. Until 2.0.0 is published, add this branch
+Hex has only the 1.x releases. Until 2.0.0 is published, add `main`
 and the Jido v3 release it supports to `deps/0` in `mix.exs`.
 
 ```elixir
 {:jido, "== 3.0.0-beta.3"},
-{:jido_memory, github: "agentjido/jido_memory", branch: "release/v3"}
+{:jido_memory, github: "agentjido/jido_memory", branch: "main"}
 ```
 
 ## Jido v3 examples
@@ -137,5 +137,5 @@ replacement, failed writes and isolation. External collections stay read-only.
 
 ## Jido v2 reference
 
-Use the [previous source and docs](https://github.com/agentjido/jido_memory/tree/09e2ddbf0a35ec54349b5c5d4f36ca369ceaa7d7) for the
-Jido Memory 1.x provider API.
+The [`v2.x` branch](https://github.com/agentjido/jido_memory/tree/v2.x) holds
+Jido Memory 1.x and its provider API for Jido v2.

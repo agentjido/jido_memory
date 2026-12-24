@@ -6,7 +6,6 @@ on:
   push:
     branches:
       - main
-      - release/v3
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -50,6 +49,7 @@ jobs:
       # Pins used by the integration examples. See docs/examples-ladder.md.
       ASH_JIDO_REF: e4374e85342c2066ae2f4f9d57e0bfedcff73c19
       MEMPALACE_REF: f009d83
+      # The v2.x branch tip, which holds Jido Memory 1.x.
       LEGACY_JIDO_MEMORY_REF: 1ca747e
     steps:
       - name: Checkout code

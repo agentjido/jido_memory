@@ -179,7 +179,7 @@ small Arcana example's Actions in the full-catalog Flow.
 Start the AshJido source examples with a real generated read Action on a
 disposable Ash resource. Reuse the actor and tenant fixture for live evidence,
 capture, and indexed articles. Use the compatible AshJido version from the
-[v3 compatibility plan](https://github.com/agentjido/jido_memory/blob/release/v3/docs/plans/2026-11-22-1614-jido-v3-memory-plan.md#u4--prepare-and-verify-the-ashjido-version-fixture).
+[v3 compatibility plan](https://github.com/agentjido/jido_memory/blob/main/docs/plans/2026-11-22-1614-jido-v3-memory-plan.md#u4--prepare-and-verify-the-ashjido-version-fixture).
 
 ## Read the traces
 

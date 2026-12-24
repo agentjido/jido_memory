@@ -119,8 +119,8 @@ describes. They also need these settings:
   Build the `ash` project with `MEMORY_ARCANA=1`. The Ash tests share
   that build.
 - `MEMORY_MEMPALACE_PATH` points to a checkout of the private
-  `agentjido/jido_memory_mempalace` repository with a Jido Memory 1.x
-  checkout under its `deps/jido_memory`. CI reads it with the
+  `agentjido/jido_memory_mempalace` repository with a checkout of this
+  repository's `v2.x` branch (Jido Memory 1.x) under its `deps/jido_memory`. CI reads it with the
   `JIDO_MEMORY_MEMPALACE_TOKEN` secret.
 - TripleStore for the `kg` project needs CMake and a Rust toolchain.
 

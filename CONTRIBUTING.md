@@ -29,9 +29,9 @@ Thank you for your interest in contributing to Jido Memory!
 
 ### Making Changes
 
-1. Create a feature branch from `release/v3`
+1. Create a feature branch from `main`
    ```bash
-   git switch -c feat/your-feature-name origin/release/v3
+   git switch -c feat/your-feature-name origin/main
    ```
 
 2. Make your changes and write tests
