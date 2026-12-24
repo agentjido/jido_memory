@@ -7,17 +7,12 @@ defmodule Jido.Memory.Actions.RecallGranted do
   """
 
   alias Jido.{Joi, Memory}
-  alias Jido.Memory.Actions.Identifier
+  alias Jido.Memory.Actions.RecallParams
   alias Jido.Memory.Plugin
 
   use Jido.Action,
     name: "jido_memory_recall_granted",
-    schema:
-      Joi.object(%{
-        grant: Identifier.schema(),
-        where: Joi.map() |> Joi.default(%{}),
-        enabled: Joi.boolean() |> Joi.default(true)
-      }),
+    schema: RecallParams.schema(),
     output_schema: Joi.object(%{recall: Joi.map()})
 
   @impl true

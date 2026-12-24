@@ -89,9 +89,6 @@ defmodule Jido.Memory.DSL do
     entities: [@collection, @external_collection, @read | @bindings],
     imports: [__MODULE__]
   }
-  @collection_entity Module.concat([Jido.Memory.Plugin, Memory, Macro.camelize("__collection__")])
-  @external_collection_entity Module.concat([Jido.Memory.Plugin, Memory, Macro.camelize("__external_collection__")])
-
   @doc false
   @spec section() :: Spark.Dsl.Section.t()
   def section, do: @memory
@@ -110,20 +107,25 @@ defmodule Jido.Memory.DSL do
 
   @doc false
   defmacro collection(name, opts, body),
-    do: collection_ast(@collection_entity, :__collection__, name, opts, body)
+    do: collection_ast(:__collection__, name, opts, body)
 
   @doc false
   defmacro external_collection(name, opts, body),
-    do: collection_ast(@external_collection_entity, :__external_collection__, name, opts, body)
+    do: collection_ast(:__external_collection__, name, opts, body)
 
-  defp collection_ast(entity, declaration, name, opts, do: {:schema, _, [schema]}) when is_list(opts) do
+  defp collection_ast(declaration, name, opts, do: {:schema, _, [schema]}) when is_list(opts) do
+    # Spark generates the entity module inside Jido.Memory.Plugin, which
+    # compiles against this module. Name it without an alias reference so the
+    # DSL has no dependency back on the Plugin.
+    entity = Module.concat(["Jido.Memory.Plugin.Memory", Macro.camelize(Atom.to_string(declaration))])
+
     quote do
       require unquote(entity)
       unquote(entity).unquote(declaration)(unquote(name), unquote(Keyword.put(opts, :schema, schema)))
     end
   end
 
-  defp collection_ast(_entity, _declaration, _name, _opts, _body),
+  defp collection_ast(_declaration, _name, _opts, _body),
     do: raise(ArgumentError, "A memory collection requires a single schema declaration")
 
   @doc false

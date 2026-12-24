@@ -14,7 +14,7 @@ defmodule Jido.Memory.Actions.RecallForModel do
 
   alias Jido.AI.Context
   alias Jido.Joi
-  alias Jido.Memory.Actions.RecallGranted
+  alias Jido.Memory.Actions.{RecallGranted, RecallParams}
 
   @evidence_header "Memory evidence (retrieved records):\n"
   @default_max_evidence_bytes 4_096
@@ -22,7 +22,7 @@ defmodule Jido.Memory.Actions.RecallForModel do
   use Jido.Action,
     name: "jido_memory_recall_for_model",
     schema:
-      Joi.extend(RecallGranted.schema(), %{
+      Joi.extend(RecallParams.schema(), %{
         context: Context.schema(),
         max_evidence_bytes: Joi.integer() |> Joi.min(0) |> Joi.default(@default_max_evidence_bytes)
       }),
