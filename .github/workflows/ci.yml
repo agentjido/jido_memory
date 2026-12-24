@@ -23,3 +23,93 @@ jobs:
     with:
       docs_command: mix docs -f html -f markdown
       test_command: mix test
+
+  plumbline:
+    name: Plumbline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MIX_ENV: dev
+      MEMORY_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+      # Pins used by the integration examples. See docs/examples-ladder.md.
+      ASH_JIDO_REF: e4374e85342c2066ae2f4f9d57e0bfedcff73c19
+      MEMPALACE_REF: f009d83
+      # The v2.x branch tip, which holds Jido Memory 1.x.
+      LEGACY_JIDO_MEMORY_REF: 1ca747e
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Beam
+        uses: erlef/setup-beam@fc68ffb90438ef2936bbb3251622353b3dcb2f93 # v1.24.0
+        with:
+          otp-version: "29"
+          elixir-version: "1.20"
+
+      # The Ash lessons read an AshJido checkout.
+      - name: Check out AshJido
+        run: |
+          git clone --quiet https://github.com/agentjido/ash_jido "$RUNNER_TEMP/ash_jido"
+          git -C "$RUNNER_TEMP/ash_jido" checkout --quiet "$ASH_JIDO_REF"
+          echo "ASH_JIDO_PATH=$RUNNER_TEMP/ash_jido" >> "$GITHUB_ENV"
+
+      # The MemPalace lessons compile provider sources from jido_memory_mempalace
+      # and its legacy Jido Memory 1.x types under deps/jido_memory.
+      - name: Check out MemPalace
+        run: |
+          palace="$RUNNER_TEMP/jido_memory_mempalace"
+          git clone --quiet https://github.com/agentjido/jido_memory_mempalace "$palace"
+          git -C "$palace" checkout --quiet "$MEMPALACE_REF"
+          git clone --quiet https://github.com/agentjido/jido_memory "$palace/deps/jido_memory"
+          git -C "$palace/deps/jido_memory" checkout --quiet "$LEGACY_JIDO_MEMORY_REF"
+          echo "MEMORY_MEMPALACE_PATH=$palace" >> "$GITHUB_ENV"
+
+      - name: Restore Mix and PLT caches
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            deps
+            _build
+            priv/plts
+            examples/integrations/*/deps
+            examples/integrations/*/_build
+          key: ${{ runner.os }}-plumbline-otp29-elixir1.20-${{ hashFiles('**/mix.lock', '**/mix.exs') }}
+          restore-keys: |
+            ${{ runner.os }}-plumbline-otp29-elixir1.20-
+
+      - name: Install dependencies
+        run: mix deps.get --check-locked
+
+      - name: Compile
+        run: mix compile --warnings-as-errors
+
+      # The lesson tests run each integration example in its own project.
+      # The Ash lessons share one build with the Arcana project enabled.
+      - name: Build example integrations
+        env:
+          MEMORY_ARCANA: "1"
+        run: |
+          for project in ecto arcana ash kg mempalace; do
+            (cd "examples/integrations/$project" && mix deps.get --check-locked && mix compile)
+          done
+
+      # Reads saved evidence only. Live LLM reviews never run in CI.
+      - name: Assess with Plumbline
+        run: mix plumbline

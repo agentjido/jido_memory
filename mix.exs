@@ -1,9 +1,9 @@
 defmodule JidoMemory.MixProject do
   use Mix.Project
 
-  @version "1.0.2"
+  @version "2.0.0"
   @source_url "https://github.com/agentjido/jido_memory"
-  @description "Provider-backed memory runtime and basic Jido integration for agents"
+  @description "Typed memory collections for Jido agents"
 
   def project do
     [
@@ -22,6 +22,7 @@ defmodule JidoMemory.MixProject do
       description: @description,
       docs: docs(),
       package: package(),
+      dialyzer: [plt_add_apps: [:ex_unit]],
       # Testing
       test_coverage: [tool: ExCoveralls, summary: [threshold: 0]]
     ]
@@ -38,8 +39,8 @@ defmodule JidoMemory.MixProject do
 
   defp aliases do
     [
-      setup: ["deps.get", "cmd npm install"],
-      "example.memory": ["run examples/memory_agent_demo.exs"],
+      setup: ["deps.get"],
+      "example.memory": ["run examples/00_start_here/00_02_answer_from_memory/run.exs"],
       quality: [
         "format",
         "credo --strict",
@@ -63,20 +64,7 @@ defmodule JidoMemory.MixProject do
 
   defp deps do
     [
-      # Jido ecosystem
-      {:jido, "~> 2.4"},
-      {:jido_action, "~> 2.3"},
-      {:jido_ai, "~> 2.4", only: [:dev, :test]},
-      # Force the maintained tzdata/hackney path so shared CI's `mix hex.audit`
-      # does not resolve the retired legacy transport stack.
-      {:tzdata, "~> 1.1"},
-      # Validation & errors
-      {:zoi, "~> 0.18.11"},
-      {:splode, "~> 0.3"},
-      # Optional durable stores
-      {:db_connection, "~> 2.10 and >= 2.10.3", optional: true},
-      {:ecto_sql, "~> 3.13", optional: true},
-      {:postgrex, "~> 0.20", optional: true},
+      {:jido, "== 3.0.0-beta.3"},
       # Dev & test
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
@@ -84,9 +72,13 @@ defmodule JidoMemory.MixProject do
       {:git_ops, "~> 2.9", only: :dev, runtime: false},
       {:doctor, "~> 0.22", only: [:dev, :test], runtime: false},
       {:excoveralls, "~> 0.18", only: [:dev, :test]},
-      {:stream_data, "~> 1.0", only: [:dev, :test]},
-      {:mimic, "~> 2.0", only: :test}
+      {:plumbline, "1.0.0-rc.1", only: plumbline_envs(), runtime: false}
     ]
+  end
+
+  # Plumbline requires Elixir 1.20. Keep the dependency in the lock on older versions.
+  defp plumbline_envs do
+    if Version.match?(System.version(), "~> 1.20"), do: [:dev, :test], else: []
   end
 
   defp docs do
@@ -95,22 +87,47 @@ defmodule JidoMemory.MixProject do
         "README.md",
         "CONTRIBUTING.md",
         "CHANGELOG.md",
-        "guides/index.md",
-        "guides/using_jido_memory.md",
-        "guides/api_adapter_surface.md",
-        "guides/basic_provider.md",
-        "docs/provider_contract.md",
-        "docs/provider_migration.md",
-        "docs/plans/provider-memory-api-migration-plan.md"
+        "guides/upgrading_to_2.md",
+        "docs/plans/jido-v3-memory-dsl.md",
+        "docs/examples-ladder.md"
       ],
       main: "readme",
       source_ref: "main",
+      groups_for_extras: [
+        Guides: ["guides/upgrading_to_2.md", "docs/examples-ladder.md"],
+        Design: ["docs/plans/jido-v3-memory-dsl.md"],
+        "About the project": ["CONTRIBUTING.md", "CHANGELOG.md"]
+      ],
+      groups_for_modules: [
+        "Agent memory": [Jido.Memory, Jido.Memory.Plugin, Jido.Memory.DSL],
+        Actions: [
+          Jido.Memory.Actions.Access,
+          Jido.Memory.Actions.Put,
+          Jido.Memory.Actions.RecallForModel,
+          Jido.Memory.Actions.RecallGranted
+        ],
+        Directives: [Jido.Memory.Directive.Forget, Jido.Memory.Directive.Remember],
+        Stores: [Jido.Memory.Store, Jido.Memory.Store.Ash, Jido.Memory.Store.ETS]
+      ],
+      # Jido generates these Plugin docs from hidden Agent.Extension callbacks.
+      skip_code_autolink_to: ~w(
+        c:Jido.Agent.Extension.decode_authoring_data/2
+        c:Jido.Agent.Extension.derive_routes/1
+        c:Jido.Agent.Extension.encode_authoring_data/2
+        c:Jido.Agent.Extension.endpoint_kinds/0
+        c:Jido.Agent.Extension.endpoints/1
+        c:Jido.Agent.Extension.id/0
+        c:Jido.Agent.Extension.verify/2
+        c:Jido.Agent.Extension.verify_connection/2
+        c:Jido.Agent.Extension.vsn/0
+      ),
       formatters: ["html", "markdown"]
     ]
   end
 
   defp package do
     [
+      files: ~w(lib .formatter.exs mix.exs README.md CHANGELOG.md CONTRIBUTING.md LICENSE usage-rules.md),
       licenses: ["Apache-2.0"],
       links: %{
         "GitHub" => @source_url

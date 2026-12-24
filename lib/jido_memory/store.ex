@@ -1,78 +1,95 @@
 defmodule Jido.Memory.Store do
   @moduledoc """
-  Storage adapter behavior for memory persistence and retrieval.
+  Read contract for an `external_collection`.
 
-  `jido_memory` ships with ETS and Redis implementations, but callers only
-  depend on this behavior so they can migrate to other storage backends later
-  without API churn.
+  An Agent author binds the adapter and its scope in a collection. Recall
+  through this binding requires a live Agent Turn. The adapter returns
+  complete records in newest-first order for the requested collection and
+  scope. Filter before applying the result limit. The application owns writes
+  and retention for the collection.
   """
 
-  alias Jido.Memory.Query
-  alias Jido.Memory.Record
+  @typedoc "A recall request: exact `:where` values for declared fields and the record limit."
+  @type query :: %{where: %{optional(atom()) => String.t() | number() | atom()}, limit: pos_integer()}
 
-  @required_callbacks [ensure_ready: 1, put: 2, get: 2, delete: 2, query: 2, prune_expired: 1]
+  @typedoc """
+  The Turn's runtime context for access checks and connections.
 
-  @type opts :: keyword()
-  @type key :: {namespace :: String.t(), id :: String.t()}
-  @type store :: module() | {module(), keyword()}
+  It holds the keys the host supplied with the Signal, such as `:ash`, and the
+  Turn's `:agent_id`, `:turn_id`, `:signal` and `:trace_context`. It omits the
+  Agent state, the Agent topology and the inputs of every plugin.
+  """
+  @type context :: map()
 
-  @callback ensure_ready(opts()) :: :ok | {:error, term()}
-  @callback validate_options(opts()) :: :ok | {:error, term()}
-  @callback put(Record.t(), opts()) :: {:ok, Record.t()} | {:error, term()}
-  @callback get(key(), opts()) :: {:ok, Record.t()} | :not_found | {:error, term()}
-  @callback delete(key(), opts()) :: :ok | {:error, term()}
-  @callback query(Query.t(), opts()) :: {:ok, [Record.t()]} | {:error, term()}
-  @callback prune_expired(opts()) :: {:ok, non_neg_integer()} | {:error, term()}
+  # Turn context keys that expose Agent state or other plugins' data.
+  @private_context [:agent_state, :agent_topology, :plugin_inputs]
 
-  @optional_callbacks validate_options: 1
+  @doc "Checks the binding when the Agent module compiles."
+  @callback validate_config(map()) :: :ok | {:error, term()}
 
-  @doc "Normalizes store declarations into `{module, opts}` tuples."
-  @spec normalize_store(store() | nil) :: {:ok, {module(), keyword()}} | {:error, term()}
-  def normalize_store(nil), do: {:error, :missing_store}
-  def normalize_store({mod, opts}) when is_atom(mod) and is_list(opts), do: {:ok, {mod, opts}}
-  def normalize_store(mod) when is_atom(mod), do: {:ok, {mod, []}}
-  def normalize_store(other), do: {:error, {:invalid_store, other}}
+  @doc """
+  Returns up to `query.limit` records that match `query.where`, newest first.
 
-  @doc "Validates store-specific options when the store exports `validate_options/1`."
-  @spec validate_options(module(), opts()) :: :ok | {:error, term()}
-  def validate_options(store_mod, opts) when is_atom(store_mod) and is_list(opts) do
-    with {:ok, loaded} <- ensure_loaded(store_mod),
-         :ok <- ensure_callbacks(loaded) do
-      if function_exported?(loaded, :validate_options, 1) do
-        loaded.validate_options(opts)
-      else
+  New options arrive as keys of `query`, so the callback arity stays fixed.
+  """
+  @callback recall(config :: map(), collection :: atom(), query(), context()) ::
+              {:ok, [Jido.Memory.entry()]} | {:error, term()}
+
+  @doc "Returns records like `c:recall/4`, with the filters and limit as separate arguments."
+  @doc deprecated: "Implement recall/4, which takes one query map."
+  @callback recall(map(), atom(), map(), pos_integer(), map()) ::
+              {:ok, [Jido.Memory.entry()]} | {:error, term()}
+
+  @doc "Lists the supported value filters. Omit this callback to support all declared fields."
+  @callback filter_fields(map()) :: [atom()]
+  @optional_callbacks recall: 4, recall: 5, filter_fields: 1
+
+  @doc false
+  @spec implemented?(module()) :: boolean()
+  def implemented?(adapter) do
+    Code.ensure_loaded?(adapter) and function_exported?(adapter, :validate_config, 1) and
+      (function_exported?(adapter, :recall, 4) or function_exported?(adapter, :recall, 5))
+  end
+
+  @doc false
+  @spec recall(module(), map(), atom(), query(), map()) :: term()
+  def recall(adapter, config, collection, %{where: where, limit: limit} = query, context) do
+    context = Map.drop(context, @private_context)
+
+    if Code.ensure_loaded?(adapter) and function_exported?(adapter, :recall, 4),
+      do: adapter.recall(config, collection, query, context),
+      else: adapter.recall(config, collection, where, limit, context)
+  end
+
+  @doc false
+  @spec validate_schema_fields(map(), [atom()]) :: :ok | {:error, :unknown_store_filter_field}
+  def validate_schema_fields(%{store: {adapter, config}}, fields) do
+    case filter_fields(adapter, config) do
+      :all -> :ok
+      supported -> if supported -- fields == [], do: :ok, else: {:error, :unknown_store_filter_field}
+    end
+  end
+
+  @doc false
+  @spec validate_filter_fields(map(), [atom()]) :: :ok | {:error, {:unsupported_store_filter, atom()}}
+  def validate_filter_fields(%{store: {adapter, config}}, fields) do
+    case filter_fields(adapter, config) do
+      :all ->
         :ok
-      end
+
+      supported ->
+        case fields -- supported do
+          [] -> :ok
+          [field | _] -> {:error, {:unsupported_store_filter, field}}
+        end
     end
   end
 
-  @doc "Fetches a single record and normalizes not-found semantics."
-  @spec fetch(module(), key(), opts()) :: {:ok, Record.t()} | {:error, term()}
-  def fetch(store_mod, key, opts) when is_atom(store_mod) and is_list(opts) do
-    case store_mod.get(key, opts) do
-      {:ok, record} -> {:ok, record}
-      :not_found -> {:error, :not_found}
-      {:error, _reason} = error -> error
-    end
-  end
+  def validate_filter_fields(_definition, _fields), do: :ok
 
-  defp ensure_loaded(module) do
-    case Code.ensure_loaded(module) do
-      {:module, loaded} -> {:ok, loaded}
-      {:error, reason} -> {:error, {:store_not_loaded, module, reason}}
-    end
-  end
-
-  defp ensure_callbacks(module) do
-    missing =
-      Enum.reject(@required_callbacks, fn {name, arity} ->
-        function_exported?(module, name, arity)
-      end)
-
-    if missing == [] do
-      :ok
-    else
-      {:error, {:invalid_store, {module, missing}}}
-    end
+  defp filter_fields(adapter, config) do
+    if Code.ensure_loaded?(adapter) and function_exported?(adapter, :filter_fields, 1),
+      do: adapter.filter_fields(config),
+      else: :all
   end
 end
