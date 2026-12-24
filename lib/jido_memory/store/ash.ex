@@ -50,7 +50,13 @@ defmodule Jido.Memory.Store.Ash do
   end
 
   @impl true
-  def recall(binding, collection, filters, limit, context) do
+  @deprecated "Use recall/4 with %{where: filters, limit: limit}"
+  @doc false
+  def recall(binding, collection, filters, limit, context),
+    do: recall(binding, collection, %{where: filters, limit: limit}, context)
+
+  @impl true
+  def recall(binding, collection, %{where: filters, limit: limit}, context) do
     params = %{collection: Atom.to_string(collection), where: filters, limit: limit}
 
     with :ok <- Jido.Memory.Store.validate_filter_fields(%{store: {__MODULE__, binding}}, Map.keys(filters)),

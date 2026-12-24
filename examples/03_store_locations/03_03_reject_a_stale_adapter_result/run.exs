@@ -10,7 +10,7 @@ defmodule SupportDesk.StaleAdapter do
   defdelegate validate_config(config), to: ETS
 
   @impl true
-  defdelegate recall(config, collection, filters, limit, context), to: ETS
+  defdelegate recall(config, collection, query, context), to: ETS
 end
 
 defmodule SupportDesk.VerifySourceFlow do
@@ -150,7 +150,10 @@ question = BuiltInRevisionAgent.ask_signal!(%{key: key})
 
 try do
   old = Signal.new!("examples.memory.adapter.seed", %{key: key}, source: "/examples/memory/check-source")
-  :ok = ETS.put(AdapterFixture, "support", :resolutions, %{key: key, value: stale, source_signal_id: old.id})
+
+  {:ok, _} =
+    ETS.put(%{name: AdapterFixture, scope: "support"}, :resolutions, %{key: key, value: stale, source_signal_id: old.id})
+
   {:ok, server} = Jido.start_agent(SupportDesk.SourceCheckInstance, ExternalRevisionAgent, id: "external")
   :ok = AgentServer.await_ready(server)
   external_question = ExternalRevisionAgent.ask_signal!(%{key: key})

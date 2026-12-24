@@ -48,7 +48,7 @@ defmodule Jido.Memory.ExternalStoreTest do
 
     assert {:ok, server} = Jido.start_agent(__MODULE__.Runtime, agent)
     assert :ok = AgentServer.await_ready(server)
-    assert :ok = ETS.put(@binding.name, @binding.scope, :resolutions, Map.put(@record, :metadata, "internal"))
+    assert {:ok, _} = ETS.put(@binding, :resolutions, Map.put(@record, :metadata, "internal"))
 
     assert {:ok, %{reply: %{data: %{records: [@record]}}}} =
              AgentServer.call(server, ExternalAgent.read_signal!(%{}))
@@ -70,7 +70,7 @@ defmodule Jido.Memory.ExternalStoreTest do
     def validate_config(%{reply: _}), do: :ok
 
     @impl true
-    def recall(%{reply: reply}, _collection, _where, _limit, _context), do: reply
+    def recall(%{reply: reply}, _collection, _query, _context), do: reply
   end
 
   defmodule UntrustedStoreAgent do
@@ -147,6 +147,99 @@ defmodule Jido.Memory.ExternalStoreTest do
            }
   end
 
+  defmodule ProbeStore do
+    @moduledoc false
+    @behaviour Jido.Memory.Store
+
+    @impl true
+    def validate_config(%{probe: probe}) when is_atom(probe), do: :ok
+
+    @impl true
+    def recall(%{probe: probe}, collection, query, context) do
+      send(probe, {:recall4, collection, query, context})
+      {:ok, []}
+    end
+  end
+
+  defmodule LegacyStore do
+    @moduledoc false
+    @behaviour Jido.Memory.Store
+
+    @impl true
+    def validate_config(%{probe: probe}) when is_atom(probe), do: :ok
+
+    @impl true
+    def recall(%{probe: probe}, _collection, where, limit, _context) do
+      send(probe, {:recall5, where, limit})
+      {:ok, [%{key: "T-1", value: %{summary: "Legacy"}, source_signal_id: "legacy-1"}]}
+    end
+  end
+
+  defmodule ProbeAgent do
+    use Jido.Agent, name: "probe_store_test", plugins: [Plugin]
+
+    memory do
+      external_collection :probed, store: {ProbeStore, %{probe: :external_store_probe}} do
+        schema(Joi.object(%{summary: Joi.string()}))
+      end
+
+      external_collection :legacy, store: {LegacyStore, %{probe: :external_store_probe}} do
+        schema(Joi.object(%{summary: Joi.string()}))
+      end
+    end
+
+    routes do
+      signal_source("/tests/memory/probe")
+
+      route "test.probe.read", as: :read do
+        action %{}, schema: Joi.object(%{}), context: context do
+          with {:ok, _} <- Memory.recall(context, :probed, where: %{summary: "Refunded"}, limit: 3),
+               {:ok, legacy} <- Memory.recall(context, :legacy, limit: 2) do
+            {:ok, %{legacy: legacy}}
+          end
+        end
+
+        state(:unchanged)
+        reply("test.probe.records", from: output())
+      end
+    end
+  end
+
+  test "a store receives one query map and the host context without Agent or plugin data" do
+    Process.register(self(), :external_store_probe)
+    start_supervised!({Jido, name: __MODULE__.ProbeRuntime})
+    assert {:ok, server} = Jido.start_agent(__MODULE__.ProbeRuntime, ProbeAgent.instantiate!(id: "probe"))
+    assert :ok = AgentServer.await_ready(server)
+
+    assert {:ok, %{reply: %{data: %{legacy: [%{key: "T-1"}]}}}} =
+             AgentServer.call(server, ProbeAgent.read_signal!(%{}), context: %{tenant: "north"})
+
+    assert_received {:recall4, :probed, %{where: %{summary: "Refunded"}, limit: 3}, context}
+    assert %{tenant: "north", agent_id: "probe"} = context
+    refute Map.has_key?(context, :agent_state)
+    refute Map.has_key?(context, :plugin_inputs)
+    refute Map.has_key?(context, :agent_topology)
+
+    # Adapters written against the deprecated recall/5 callback keep working.
+    assert_received {:recall5, %{}, 2}
+  end
+
+  test "ETS write helpers take the collection binding and return the stored record" do
+    start_supervised!({ETS, name: @binding.name})
+    assert {:ok, @record} = ETS.put(@binding, :resolutions, @record)
+    assert {:ok, [@record]} = ETS.recall(@binding, :resolutions, %{where: %{}, limit: 1}, %{})
+    assert :ok = ETS.delete(@binding, :resolutions, @record.key)
+    assert {:ok, []} = ETS.recall(@binding, :resolutions, %{where: %{}, limit: 1}, %{})
+
+    # The deprecated positional forms still write and delete the same record.
+    # A runtime module reference keeps the compiler's deprecation warning out of the test.
+    legacy = Module.concat([ETS])
+    assert :ok = legacy.put(@binding.name, @binding.scope, :resolutions, @record)
+    assert {:ok, [@record]} = legacy.recall(@binding, :resolutions, %{}, 1, %{})
+    assert :ok = legacy.delete(@binding.name, @binding.scope, :resolutions, @record.key)
+    assert {:ok, []} = ETS.recall(@binding, :resolutions, %{where: %{}, limit: 1}, %{})
+  end
+
   test "external collections reject an Agent-state retention limit" do
     collection = %{schema: Joi.object(%{summary: Joi.string()}), max_entries: 2, store: {ETS, @binding}}
     assert {:error, _} = Plugin.normalize(%{collections: %{resolutions: collection}})
@@ -155,25 +248,25 @@ defmodule Jido.Memory.ExternalStoreTest do
   test "ETS matches the exact collection, including names that resemble match patterns" do
     start_supervised!({ETS, name: @binding.name})
     other = %{key: "T-18", value: %{summary: "Other"}, source_signal_id: "resolved-18"}
-    assert :ok = ETS.put(@binding.name, @binding.scope, :resolutions, @record)
-    assert :ok = ETS.put(@binding.name, "other_scope", :_, other)
+    assert {:ok, _} = ETS.put(@binding, :resolutions, @record)
+    assert {:ok, _} = ETS.put(%{@binding | scope: "other_scope"}, :_, other)
 
     for name <- [:_, :"$1"] do
-      assert :ok = ETS.put(@binding.name, @binding.scope, name, other)
-      assert {:ok, [^other]} = ETS.recall(@binding, name, %{}, 10, %{})
+      assert {:ok, _} = ETS.put(@binding, name, other)
+      assert {:ok, [^other]} = ETS.recall(@binding, name, %{where: %{}, limit: 10}, %{})
     end
   end
 
   test "ETS rejects malformed records before a write can affect recall" do
     start_supervised!({ETS, name: @binding.name})
-    assert :ok = ETS.put(@binding.name, @binding.scope, :resolutions, @record)
+    assert {:ok, _} = ETS.put(@binding, :resolutions, @record)
 
     for key <- ["", String.duplicate("a", 257), <<255>>] do
-      assert {:error, :invalid_key} = ETS.put(@binding.name, @binding.scope, :resolutions, %{@record | key: key})
+      assert {:error, :invalid_key} = ETS.put(@binding, :resolutions, %{@record | key: key})
     end
 
-    assert {:error, :invalid_record} = ETS.put(@binding.name, @binding.scope, :resolutions, %{key: "incomplete"})
-    assert {:ok, [@record]} = ETS.recall(@binding, :resolutions, %{}, 10, %{})
+    assert {:error, :invalid_record} = ETS.put(@binding, :resolutions, %{key: "incomplete"})
+    assert {:ok, [@record]} = ETS.recall(@binding, :resolutions, %{where: %{}, limit: 10}, %{})
   end
 
   test "ETS filters before the limit, replaces old values, and deletes by scoped key" do
@@ -181,21 +274,23 @@ defmodule Jido.Memory.ExternalStoreTest do
     newer = %{@record | key: "T-18", value: %{summary: "Denied"}}
     updated = %{@record | value: %{summary: "Refunded", approved: true}}
 
-    assert :ok = ETS.put(@binding.name, @binding.scope, :resolutions, @record)
-    assert :ok = ETS.put(@binding.name, @binding.scope, :resolutions, newer)
-    assert {:ok, [@record]} = ETS.recall(@binding, :resolutions, %{summary: "Refunded"}, 1, %{})
+    assert {:ok, _} = ETS.put(@binding, :resolutions, @record)
+    assert {:ok, _} = ETS.put(@binding, :resolutions, newer)
+    assert {:ok, [@record]} = ETS.recall(@binding, :resolutions, %{where: %{summary: "Refunded"}, limit: 1}, %{})
 
-    assert :ok = ETS.put(@binding.name, @binding.scope, :resolutions, updated)
-    assert :ok = ETS.put(@binding.name, "other_scope", :resolutions, @record)
-    assert {:ok, [^updated, ^newer]} = ETS.recall(@binding, :resolutions, %{}, 10, %{})
-    assert :ok = ETS.delete(@binding.name, @binding.scope, :resolutions, updated.key)
-    assert {:ok, [^newer]} = ETS.recall(@binding, :resolutions, %{}, 10, %{})
-    assert {:ok, [@record]} = ETS.recall(%{@binding | scope: "other_scope"}, :resolutions, %{}, 10, %{})
+    assert {:ok, _} = ETS.put(@binding, :resolutions, updated)
+    assert {:ok, _} = ETS.put(%{@binding | scope: "other_scope"}, :resolutions, @record)
+    assert {:ok, [^updated, ^newer]} = ETS.recall(@binding, :resolutions, %{where: %{}, limit: 10}, %{})
+    assert :ok = ETS.delete(@binding, :resolutions, updated.key)
+    assert {:ok, [^newer]} = ETS.recall(@binding, :resolutions, %{where: %{}, limit: 10}, %{})
+
+    assert {:ok, [@record]} =
+             ETS.recall(%{@binding | scope: "other_scope"}, :resolutions, %{where: %{}, limit: 10}, %{})
   end
 
   test "ETS distinguishes a stopped owner from an invalid binding" do
     assert {:error, :invalid_ets_binding} = ETS.validate_config(%{@binding | scope: ""})
-    assert {:error, :store_unavailable} = ETS.recall(@binding, :resolutions, %{}, 1, %{})
+    assert {:error, :store_unavailable} = ETS.recall(@binding, :resolutions, %{where: %{}, limit: 1}, %{})
   end
 
   test "a timed-out write can still apply and has a different result from a read timeout" do
@@ -203,8 +298,8 @@ defmodule Jido.Memory.ExternalStoreTest do
     assert :ok = :sys.suspend(owner)
 
     try do
-      write = Task.async(fn -> ETS.put(@binding.name, @binding.scope, :resolutions, @record) end)
-      read = Task.async(fn -> ETS.recall(@binding, :resolutions, %{}, 1, %{}) end)
+      write = Task.async(fn -> ETS.put(@binding, :resolutions, @record) end)
+      read = Task.async(fn -> ETS.recall(@binding, :resolutions, %{where: %{}, limit: 1}, %{}) end)
 
       assert {:error, :write_outcome_unknown} = Task.await(write, 7_000)
       assert {:error, :store_timeout} = Task.await(read, 7_000)
@@ -212,6 +307,6 @@ defmodule Jido.Memory.ExternalStoreTest do
       assert :ok = :sys.resume(owner)
     end
 
-    assert {:ok, [@record]} = ETS.recall(@binding, :resolutions, %{}, 1, %{})
+    assert {:ok, [@record]} = ETS.recall(@binding, :resolutions, %{where: %{}, limit: 1}, %{})
   end
 end

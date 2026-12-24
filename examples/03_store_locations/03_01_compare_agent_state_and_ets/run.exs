@@ -76,8 +76,14 @@ defmodule SupportDesk.CompareStores do
     try do
       write = Signal.new!("examples.memory.shared.seeded", %{key: "T-17"}, source: "/examples/memory/shared-store")
       record = %{key: "T-17", value: value, source_signal_id: write.id, metadata: "Private adapter metadata"}
-      :ok = ETS.put(SharedResolutions, "support", :resolutions, record)
-      :ok = ETS.put(SharedResolutions, "finance", :resolutions, put_in(record.value.summary, "Unrelated scope note"))
+      {:ok, _} = ETS.put(%{name: SharedResolutions, scope: "support"}, :resolutions, record)
+
+      {:ok, _} =
+        ETS.put(
+          %{name: SharedResolutions, scope: "finance"},
+          :resolutions,
+          put_in(record.value.summary, "Unrelated scope note")
+        )
 
       definition = SharedMemoryAgent.instantiate!(id: "shared-primary")
       {:error, :live_memory_required} = Memory.recall(definition, :resolutions)

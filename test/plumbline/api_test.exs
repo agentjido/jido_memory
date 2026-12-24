@@ -103,10 +103,19 @@ defmodule Jido.Memory.PublicAPITest do
 
   public_api Jido.Memory.Store do
     @callback filter_fields(map()) :: [atom()]
+    @callback recall(config :: map(), collection :: atom(), query(), context()) ::
+                {:error, term()} | {:ok, [Jido.Memory.entry()]}
     @callback recall(map(), atom(), map(), pos_integer(), map()) ::
                 {:error, term()} | {:ok, [Jido.Memory.entry()]}
     @callback validate_config(map()) :: :ok | {:error, term()}
     @optional_callbacks filter_fields: 1
+    @optional_callbacks recall: 4
+    @optional_callbacks recall: 5
+    @type context() :: map()
+    @type query() :: %{
+            where: %{optional(atom()) => String.t() | atom() | number()},
+            limit: pos_integer()
+          }
   end
 
   public_api Jido.Memory.Store.Ash do
@@ -118,8 +127,8 @@ defmodule Jido.Memory.PublicAPITest do
 
   public_api Jido.Memory.Store.ETS do
     @function child_spec: 1
-    @spec delete(atom(), String.t(), atom(), String.t()) :: :ok | {:error, term()}
-    @spec put(atom(), String.t(), atom(), term()) :: :ok | {:error, term()}
+    @spec delete(map(), atom(), String.t()) :: :ok | {:error, term()}
+    @spec put(map(), atom(), Jido.Memory.entry()) :: {:error, term()} | {:ok, Jido.Memory.entry()}
     @spec start_link(keyword()) :: GenServer.on_start()
   end
 end

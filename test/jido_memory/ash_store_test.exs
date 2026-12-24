@@ -51,19 +51,28 @@ defmodule Jido.Memory.AshStoreTest do
     rows = [Map.put(@entry, :internal_id, 42), older]
 
     assert {:ok, [@entry, ^older]} =
-             Ash.recall(@binding, :tickets, %{status: "closed"}, 2, context({:ok, %{result: rows}}))
+             Ash.recall(@binding, :tickets, %{where: %{status: "closed"}, limit: 2}, context({:ok, %{result: rows}}))
 
     assert_received {:ash_call, %{collection: "tickets", where: %{status: "closed"}, limit: 2}, @scope}
 
     assert {:error, {:unsupported_store_filter, :private}} =
-             Ash.recall(@binding, :tickets, %{private: true}, 1, context({:ok, %{result: []}}))
+             Ash.recall(@binding, :tickets, %{where: %{private: true}, limit: 1}, context({:ok, %{result: []}}))
 
     refute_received {:ash_call, _, _}
+
+    # The deprecated recall/5 sends the same scoped query.
+    legacy = Module.concat([Ash])
+
+    assert {:ok, [@entry]} =
+             legacy.recall(@binding, :tickets, %{status: "closed"}, 1, context({:ok, %{result: [@entry]}}))
+
+    assert_received {:ash_call, %{collection: "tickets", where: %{status: "closed"}, limit: 1}, @scope}
   end
 
   test "rejects malformed Action responses and malformed rows" do
     for response <- [{:ok, %{}}, {:ok, %{result: @entry}}, {:ok, %{result: [@entry, %{key: "T-16"}]}}] do
-      assert {:error, :invalid_ash_memory_result} = Ash.recall(@binding, :tickets, %{}, 2, context(response))
+      assert {:error, :invalid_ash_memory_result} =
+               Ash.recall(@binding, :tickets, %{where: %{}, limit: 2}, context(response))
     end
   end
 
@@ -91,7 +100,7 @@ defmodule Jido.Memory.AshStoreTest do
     forbidden = context(action_error(:forbidden))
     assert {:error, :forbidden} = Ash.put(@binding, :tickets, @entry, forbidden)
     assert {:error, :forbidden} = Ash.get(@binding, :tickets, "T-17", forbidden)
-    assert {:error, :forbidden} = Ash.recall(@binding, :tickets, %{}, 1, forbidden)
+    assert {:error, :forbidden} = Ash.recall(@binding, :tickets, %{where: %{}, limit: 1}, forbidden)
     assert {:error, :forbidden} = Ash.delete(@binding, :tickets, "T-17", forbidden)
 
     assert {:error, %{details: %{reason: :unknown}}} =

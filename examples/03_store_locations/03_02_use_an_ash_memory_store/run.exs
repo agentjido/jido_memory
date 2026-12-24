@@ -99,10 +99,13 @@ defmodule SupportDesk.AshStoreExample do
     {:ok, ^north_record} = AshStore.get(binding, :resolutions, "T-17", north)
     {:ok, ^south_record} = AshStore.get(binding, :resolutions, "T-17", south)
     newest = seed!(binding, north, "T-filter", "Reviewed another charge")
-    {:ok, [^newest]} = AshStore.recall(binding, :resolutions, %{}, 1, north)
-    {:ok, [^north_record]} = AshStore.recall(binding, :resolutions, north_record.value, 1, north)
-    {:ok, []} = AshStore.recall(binding, :resolutions, north_record.value, 1, south)
-    {:error, {:unsupported_store_filter, :key}} = AshStore.recall(binding, :resolutions, %{key: "T-17"}, 1, north)
+    {:ok, [^newest]} = AshStore.recall(binding, :resolutions, %{where: %{}, limit: 1}, north)
+    {:ok, [^north_record]} = AshStore.recall(binding, :resolutions, %{where: north_record.value, limit: 1}, north)
+    {:ok, []} = AshStore.recall(binding, :resolutions, %{where: north_record.value, limit: 1}, south)
+
+    {:error, {:unsupported_store_filter, :key}} =
+      AshStore.recall(binding, :resolutions, %{where: %{key: "T-17"}, limit: 1}, north)
+
     :ok = AshStore.delete(binding, :resolutions, "T-filter", north)
     mismatched_scope = put_in(north.ash.tenant, "south")
     {:error, :forbidden} = AshStore.get(binding, :resolutions, "T-17", mismatched_scope)

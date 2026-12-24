@@ -22,19 +22,38 @@ defmodule Jido.Memory.Store.ETS do
     GenServer.start_link(__MODULE__, :ok, name: name)
   end
 
-  @doc "Upserts a record in a scope. The application supplies the confirmed record."
-  @spec put(atom(), String.t(), atom(), term()) :: :ok | {:error, term()}
-  def put(server, scope, collection, record) when is_binary(scope) and is_atom(collection) do
-    with :ok <- Entry.validate(record) do
-      call(server, {:put, {scope, collection, record.key}, record}, :write_outcome_unknown)
+  @doc """
+  Upserts a confirmed record in the binding's scope and returns it.
+
+  Takes the same `%{name: owner, scope: scope}` binding as the collection's
+  `store:` option. `Jido.Memory.Store.Ash.put/4` takes the same arguments plus
+  the Ash scope context and returns the same shape.
+  """
+  @spec put(map(), atom(), Jido.Memory.entry()) :: {:ok, Jido.Memory.entry()} | {:error, term()}
+  def put(%{name: server, scope: scope}, collection, record) when is_binary(scope) and is_atom(collection) do
+    with :ok <- Entry.validate(record),
+         :ok <- call(server, {:put, {scope, collection, record.key}, record}, :write_outcome_unknown) do
+      {:ok, record}
     end
   end
 
-  @doc "Deletes a record by its scoped key."
-  @spec delete(atom(), String.t(), atom(), String.t()) :: :ok | {:error, term()}
-  def delete(server, scope, collection, key) do
+  @doc "Deletes a record by key from the binding's scope."
+  @spec delete(map(), atom(), String.t()) :: :ok | {:error, term()}
+  def delete(%{name: server, scope: scope}, collection, key) do
     call(server, {:delete, {scope, collection, key}}, :write_outcome_unknown)
   end
+
+  @doc false
+  @deprecated "Use put/3 with the %{name: name, scope: scope} binding"
+  @spec put(atom(), String.t(), atom(), term()) :: :ok | {:error, term()}
+  def put(server, scope, collection, record) do
+    with {:ok, _record} <- put(%{name: server, scope: scope}, collection, record), do: :ok
+  end
+
+  @doc false
+  @deprecated "Use delete/3 with the %{name: name, scope: scope} binding"
+  @spec delete(atom(), String.t(), atom(), String.t()) :: :ok | {:error, term()}
+  def delete(server, scope, collection, key), do: delete(%{name: server, scope: scope}, collection, key)
 
   @impl Jido.Memory.Store
   def validate_config(%{name: name, scope: scope} = config)
@@ -45,9 +64,15 @@ defmodule Jido.Memory.Store.ETS do
   def validate_config(_config), do: {:error, :invalid_ets_binding}
 
   @impl Jido.Memory.Store
-  def recall(%{name: server, scope: scope}, collection, filters, limit, _context) do
+  def recall(%{name: server, scope: scope}, collection, %{where: filters, limit: limit}, _context) do
     call(server, {:recall, scope, collection, filters, limit}, :store_timeout)
   end
+
+  @impl Jido.Memory.Store
+  @deprecated "Use recall/4 with %{where: filters, limit: limit}"
+  @doc false
+  def recall(config, collection, filters, limit, context),
+    do: recall(config, collection, %{where: filters, limit: limit}, context)
 
   @impl GenServer
   def init(:ok), do: {:ok, :ets.new(__MODULE__, [:private, :set])}

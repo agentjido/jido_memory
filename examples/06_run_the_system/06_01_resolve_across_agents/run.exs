@@ -150,7 +150,7 @@ try do
     source_signal_id: prior.id
   }
 
-  :ok = ETS.put(HandoffStore, "support", :resolutions, record)
+  {:ok, _} = ETS.put(%{name: HandoffStore, scope: "support"}, :resolutions, record)
 
   ask = fn key, session ->
     request = CaseIntakeAgent.receive_case_signal!(%{key: key, question: "How should we handle this duplicate charge?"})
@@ -196,14 +196,21 @@ try do
   propose = CaseResolver.propose_signal!(%{key: "T-18", confirmed_outcome: outcome})
   {:ok, %{reply: proposal}} = AgentServer.call(resolver, propose, context: %{inference: inference}, timeout: 120_000)
   %{key: "T-18", proposed: %{summary: ^outcome} = approved, committed: false} = proposal.data
-  {:ok, [%{key: "T-17"}]} = ETS.recall(%{name: HandoffStore, scope: "support"}, :resolutions, %{}, 4, %{})
+
+  {:ok, [%{key: "T-17"}]} =
+    ETS.recall(%{name: HandoffStore, scope: "support"}, :resolutions, %{where: %{}, limit: 4}, %{})
 
   approve =
     Signal.new!("examples.memory.escalation.approved", %{proposal_id: propose.id},
       source: "/examples/memory/escalation"
     )
 
-  :ok = ETS.put(HandoffStore, "support", :resolutions, %{key: "T-18", value: approved, source_signal_id: approve.id})
+  {:ok, _} =
+    ETS.put(%{name: HandoffStore, scope: "support"}, :resolutions, %{
+      key: "T-18",
+      value: approved,
+      source_signal_id: approve.id
+    })
 
   next_case = ask.("T-19", Session.new(id: "shift-two"))
   approval_id = approve.id
