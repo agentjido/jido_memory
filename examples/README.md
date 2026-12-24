@@ -118,8 +118,10 @@ describes. They also need these settings:
 - `ASH_JIDO_PATH` points to an AshJido checkout at commit `e4374e8`.
   Build the `ash` project with `MEMORY_ARCANA=1`. The Ash tests share
   that build.
-- `MEMORY_MEMPALACE_PATH` points to a `jido_memory_mempalace` checkout with a
-  Jido Memory 1.x checkout under its `deps/jido_memory`.
+- `MEMORY_MEMPALACE_PATH` points to a checkout of the private
+  `agentjido/jido_memory_mempalace` repository with a Jido Memory 1.x
+  checkout under its `deps/jido_memory`. CI reads it with the
+  `JIDO_MEMORY_MEMPALACE_TOKEN` secret.
 - TripleStore for the `kg` project needs CMake and a Rust toolchain.
 
 The Plumbline job in [CI](../.github/workflows/ci.yml) shows the full setup.

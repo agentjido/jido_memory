@@ -63,19 +63,33 @@ jobs:
           otp-version: "29"
           elixir-version: "1.20"
 
-      # The Ash and MemPalace lessons read these checkouts. MemPalace compiles
-      # its legacy provider types from Jido Memory 1.x under deps/jido_memory.
-      - name: Check out example integrations
+      # The Ash lessons read an AshJido checkout.
+      - name: Check out AshJido
         run: |
-          root="$RUNNER_TEMP/integrations"
-          git clone --quiet https://github.com/agentjido/ash_jido "$root/ash_jido"
-          git -C "$root/ash_jido" checkout --quiet "$ASH_JIDO_REF"
-          git clone --quiet https://github.com/agentjido/jido_memory_mempalace "$root/jido_memory_mempalace"
-          git -C "$root/jido_memory_mempalace" checkout --quiet "$MEMPALACE_REF"
-          git clone --quiet https://github.com/agentjido/jido_memory "$root/jido_memory_mempalace/deps/jido_memory"
-          git -C "$root/jido_memory_mempalace/deps/jido_memory" checkout --quiet "$LEGACY_JIDO_MEMORY_REF"
-          echo "ASH_JIDO_PATH=$root/ash_jido" >> "$GITHUB_ENV"
-          echo "MEMORY_MEMPALACE_PATH=$root/jido_memory_mempalace" >> "$GITHUB_ENV"
+          git clone --quiet https://github.com/agentjido/ash_jido "$RUNNER_TEMP/ash_jido"
+          git -C "$RUNNER_TEMP/ash_jido" checkout --quiet "$ASH_JIDO_REF"
+          echo "ASH_JIDO_PATH=$RUNNER_TEMP/ash_jido" >> "$GITHUB_ENV"
+
+      # The MemPalace lessons compile provider sources from the private
+      # jido_memory_mempalace repository and its legacy Jido Memory 1.x types
+      # under deps/jido_memory. Reading it needs a token with read access.
+      # Without the token this step reports an error, the other lessons still
+      # run, and the MemPalace lessons fail the assessment.
+      - name: Check out MemPalace
+        continue-on-error: true
+        env:
+          MEMPALACE_TOKEN: ${{ secrets.JIDO_MEMORY_MEMPALACE_TOKEN }}
+        run: |
+          palace="$RUNNER_TEMP/jido_memory_mempalace"
+          echo "MEMORY_MEMPALACE_PATH=$palace" >> "$GITHUB_ENV"
+          if [ -z "$MEMPALACE_TOKEN" ]; then
+            echo "::error::Set the JIDO_MEMORY_MEMPALACE_TOKEN secret to read agentjido/jido_memory_mempalace."
+            exit 1
+          fi
+          git clone --quiet "https://x-access-token:${MEMPALACE_TOKEN}@github.com/agentjido/jido_memory_mempalace" "$palace"
+          git -C "$palace" checkout --quiet "$MEMPALACE_REF"
+          git clone --quiet https://github.com/agentjido/jido_memory "$palace/deps/jido_memory"
+          git -C "$palace/deps/jido_memory" checkout --quiet "$LEGACY_JIDO_MEMORY_REF"
 
       - name: Restore Mix and PLT caches
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
@@ -103,6 +117,10 @@ jobs:
           MEMORY_ARCANA: "1"
         run: |
           for project in ecto arcana ash kg mempalace; do
+            if [ "$project" = mempalace ] && [ ! -d "$MEMORY_MEMPALACE_PATH" ]; then
+              echo "::warning::Skipping the MemPalace build without its checkout."
+              continue
+            fi
             (cd "examples/integrations/$project" && mix deps.get --check-locked && mix compile)
           done
 
