@@ -97,3 +97,29 @@ for the binding syntax.
   compares exact model inputs and finds the graph step that lost the repair.
 - [Build the versioned Jido guide library](06_run_the_system/06_03_build_the_guide_library/README.md)
   resumes a catalog import and cites two explicit releases in a later answer.
+
+## Test the examples
+
+Each numbered example has a test under `test/examples/` that runs its
+`run.exs` with the offline fixture and checks the reported outcome. The
+tests carry the `:example` tag, so `mix test` skips them. `mix plumbline`
+runs all of them.
+
+```sh
+mix test --include example test/examples/00_start_here
+```
+
+The integration examples run in their projects under `integrations/`.
+Before you run their tests, fetch and compile each project as its README
+describes. They also need these settings:
+
+- `MEMORY_POSTGRES_URL` points to a PostgreSQL server with the `vector`
+  extension. Each test creates and drops its own database.
+- `ASH_JIDO_PATH` points to an AshJido checkout at commit `e4374e8`.
+  Build the `ash` project with `MEMORY_ARCANA=1`. The Ash tests share
+  that build.
+- `MEMORY_MEMPALACE_PATH` points to a `jido_memory_mempalace` checkout with a
+  Jido Memory 1.x checkout under its `deps/jido_memory`.
+- TripleStore for the `kg` project needs CMake and a Rust toolchain.
+
+The Plumbline job in [CI](../.github/workflows/ci.yml) shows the full setup.

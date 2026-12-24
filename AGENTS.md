@@ -24,7 +24,12 @@ mix coveralls.html
 mix credo --strict
 mix doctor --raise
 mix docs -f html -f markdown
+mix plumbline
 ```
 
-Use `mix quality` to run the quality checks with Dialyzer. Aim for more than
-90% line coverage. Run the affected examples from the [examples ladder](docs/examples-ladder.md).
+`mix plumbline` assesses the Jido standard in `.plumbline.exs`, including a
+test for each numbered example. See
+[Test the examples](examples/README.md#test-the-examples) for the
+integration setup. Use `mix quality` to run the quality checks with
+Dialyzer. Aim for more than 90% line coverage. Run the affected examples
+from the [examples ladder](docs/examples-ladder.md).

@@ -71,8 +71,14 @@ defmodule JidoMemory.MixProject do
       {:ex_doc, "~> 0.40.4", only: :dev, runtime: false},
       {:git_ops, "~> 2.9", only: :dev, runtime: false},
       {:doctor, "~> 0.22", only: [:dev, :test], runtime: false},
-      {:excoveralls, "~> 0.18", only: [:dev, :test]}
+      {:excoveralls, "~> 0.18", only: [:dev, :test]},
+      {:plumbline, "1.0.0-rc.1", only: plumbline_envs(), runtime: false}
     ]
+  end
+
+  # Plumbline requires Elixir 1.20. Keep the dependency in the lock on older versions.
+  defp plumbline_envs do
+    if Version.match?(System.version(), "~> 1.20"), do: [:dev, :test], else: []
   end
 
   defp docs do
@@ -87,6 +93,22 @@ defmodule JidoMemory.MixProject do
       ],
       main: "readme",
       source_ref: "release/v3",
+      groups_for_extras: [
+        Guides: ["guides/upgrading_to_2.md", "docs/examples-ladder.md"],
+        Design: ["docs/plans/jido-v3-memory-dsl.md"],
+        "About the project": ["CONTRIBUTING.md", "CHANGELOG.md"]
+      ],
+      groups_for_modules: [
+        "Agent memory": [Jido.Memory, Jido.Memory.Plugin, Jido.Memory.DSL],
+        Actions: [
+          Jido.Memory.Actions.Access,
+          Jido.Memory.Actions.Put,
+          Jido.Memory.Actions.RecallForModel,
+          Jido.Memory.Actions.RecallGranted
+        ],
+        Directives: [Jido.Memory.Directive.Forget, Jido.Memory.Directive.Remember],
+        Stores: [Jido.Memory.Store, Jido.Memory.Store.Ash, Jido.Memory.Store.ETS]
+      ],
       # Jido generates these Plugin docs from hidden Agent.Extension callbacks.
       skip_code_autolink_to: ~w(
         c:Jido.Agent.Extension.decode_authoring_data/2
@@ -105,6 +127,7 @@ defmodule JidoMemory.MixProject do
 
   defp package do
     [
+      files: ~w(lib .formatter.exs mix.exs README.md CHANGELOG.md CONTRIBUTING.md LICENSE usage-rules.md),
       licenses: ["Apache-2.0"],
       links: %{
         "GitHub" => @source_url
