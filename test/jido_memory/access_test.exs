@@ -11,6 +11,10 @@ defmodule Jido.Memory.AccessTest do
         schema(Joi.object(%{note: Joi.string()}))
       end
 
+      collection :topics, max_entries: 2, put: true do
+        schema(Joi.object(%{note: Joi.string(), topic: Joi.optional(Joi.string())}))
+      end
+
       collection :internal, max_entries: 1 do
         schema(Joi.object(%{note: Joi.string()}))
       end
@@ -39,6 +43,7 @@ defmodule Jido.Memory.AccessTest do
     assert {:ok, [%{key: "c"}, %{key: "a", value: %{note: "Revised A"}}]} = Memory.recall(c, :beliefs)
   end
 
+  @tag requirement: "put writes only collections that opt in"
   test "a rejected write leaves the original agent unchanged" do
     agent = Juror.instantiate!(id: "guarded")
     assert {:error, _} = Memory.put(agent, :beliefs, "", %{note: "A"})
@@ -48,6 +53,19 @@ defmodule Jido.Memory.AccessTest do
     assert {:error, _} = Juror.cmd(agent, signal)
     assert :empty = Memory.latest(agent, :internal)
     assert :empty = Memory.latest(agent, :beliefs)
+  end
+
+  test "a filter on an optional field skips records without it" do
+    agent = Juror.instantiate!(id: "topics")
+    assert {:ok, agent} = Memory.put(agent, :topics, "tagged", %{note: "A", topic: "billing"})
+    assert {:ok, agent} = Memory.put(agent, :topics, "untagged", %{note: "B"})
+
+    assert {:ok, [%{key: "tagged"}]} = Memory.recall(agent, :topics, where: %{topic: "billing"})
+    assert {:ok, [%{key: "untagged"}, %{key: "tagged"}]} = Memory.recall(agent, :topics)
+  end
+
+  test "recall needs an Agent or an Action context with the memory plugin" do
+    assert {:error, :memory_unavailable} = Memory.recall(%{agent_state: %{}}, :beliefs)
   end
 
   test "a running AgentServer commits the same Signal and rejects writes outside the grant" do

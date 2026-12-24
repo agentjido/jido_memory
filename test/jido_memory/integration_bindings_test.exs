@@ -156,4 +156,54 @@ defmodule Jido.Memory.IntegrationBindingsTest do
     assert {:error, _} = Plugin.normalize(%{collections: %{}, bindings: %{source: %{accounts: %{read: String}}}})
     assert {:error, _} = Plugin.normalize(%{collections: %{}, bindings: %{source: %{accounts: %{}}}})
   end
+
+  test "a collection takes exactly one schema declaration" do
+    source = """
+    defmodule Jido.Memory.IntegrationBindingsTest.TwoSchemas do
+      use Jido.Agent, name: "two_schemas", plugins: [Jido.Memory.Plugin]
+
+      memory do
+        collection :notes, max_entries: 2 do
+          schema(Jido.Joi.object(%{note: Jido.Joi.string()}))
+          schema(Jido.Joi.object(%{other: Jido.Joi.string()}))
+        end
+      end
+    end
+    """
+
+    assert_raise ArgumentError, "A memory collection requires a single schema declaration", fn ->
+      Code.compile_string(source)
+    end
+  end
+
+  test "configuration errors name the declaration to fix" do
+    notes = %{schema: Joi.object(%{note: Joi.string()}), max_entries: 2}
+    read = %{collection: :notes, filters: [], expose: [:note], limit: 1}
+    grants = fn flow, reads -> %{collections: %{notes: notes}, flow: flow, reads: reads} end
+
+    cases = [
+      {%{collections: %{}}, "Declare at least one memory collection, source, index, or graph"},
+      {%{collections: %{}, bindings: []}, "Invalid memory bindings"},
+      {%{collections: %{}, bindings: %{queue: %{accounts: %{read: ReadAccount}}}}, "Invalid memory binding"},
+      {%{collections: %{}, bindings: %{source: %{accounts: %{"read" => ReadAccount}}}},
+       "Invalid operation in memory binding :accounts"},
+      {%{collections: %{notes: :notes}}, "Invalid memory collection :notes"},
+      {%{collections: %{notes: %{notes | schema: Joi.string()}}},
+       "Memory collection :notes requires a stored Joi object schema"},
+      {%{collections: %{notes: %{schema: notes.schema, store: {String, %{}}}}},
+       "Invalid store binding for memory collection :notes"},
+      {grants.(ReadAccount, %{recent: read}), "Memory read grants require a Jido Flow"},
+      {grants.(IndexLookup, %{}), "Declare a Flow with at least one memory read grant"},
+      {grants.(IndexLookup, %{recent: %{read | collection: :missing}}),
+       "Memory read :recent must name a collection and its supported fields"},
+      {grants.(IndexLookup, %{recent: %{read | expose: []}}), "Invalid memory read grant :recent"}
+    ]
+
+    for {config, message} <- cases do
+      assert {:error, error} = Plugin.normalize(config)
+      assert Exception.message(error) =~ message, "#{inspect(config)} returned #{Exception.message(error)}"
+    end
+
+    assert {:ok, _} = Plugin.normalize(grants.(IndexLookup, %{recent: read}))
+  end
 end

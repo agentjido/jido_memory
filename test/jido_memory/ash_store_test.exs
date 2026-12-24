@@ -35,6 +35,17 @@ defmodule Jido.Memory.AshStoreTest do
     assert {:error, :invalid_ash_binding} = Ash.validate_config(Map.delete(@binding, :delete))
   end
 
+  test "an external collection accepts only Ash filter fields from its schema" do
+    collection = fn fields -> %{store: {Ash, @binding}, schema: Joi.object(fields)} end
+
+    assert {:ok, _} = Jido.Memory.Plugin.normalize(%{collections: %{tickets: collection.(%{status: Joi.string()})}})
+
+    assert {:error, error} =
+             Jido.Memory.Plugin.normalize(%{collections: %{tickets: collection.(%{note: Joi.string()})}})
+
+    assert Exception.message(error) =~ "Invalid store binding for memory collection :tickets"
+  end
+
   test "forwards only the scoped query and preserves the order of returned rows" do
     older = %{@entry | key: "T-16"}
     rows = [Map.put(@entry, :internal_id, 42), older]

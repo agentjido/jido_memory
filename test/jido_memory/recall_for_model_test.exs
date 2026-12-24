@@ -112,6 +112,13 @@ defmodule Jido.Memory.RecallForModelTest do
              })
   end
 
+  test "a context without the memory plugin has no grant" do
+    params = %{grant: :prior_resolutions, where: %{}, enabled: true}
+
+    assert {:ok, %{recall: %{grant: :prior_resolutions, decision: :grant_unavailable, records: []}}} =
+             Jido.Memory.Actions.RecallGranted.run(params, %{agent_state: %{}})
+  end
+
   test "a granted store outage gives the reasoning Flow an empty recall" do
     schema = Joi.object(%{summary: Joi.string()})
     {prompt, context} = evidence_context(schema, :summary, [])
