@@ -19,6 +19,26 @@ defmodule Jido.Memory.AccessTest do
         schema(Joi.object(%{note: Joi.string()}))
       end
     end
+
+    routes do
+      signal_source("/tests/memory/juror")
+
+      route "test.juror.read", as: :read do
+        action %{}, schema: Joi.object(%{}), context: context do
+          with {:ok, records} <- Memory.recall(context, :beliefs) do
+            {:ok,
+             %{
+               records: records,
+               latest: Memory.latest(context, :beliefs),
+               writable: Memory.writable(context, :internal)
+             }}
+          end
+        end
+
+        state(:unchanged)
+        reply("test.juror.records", from: output())
+      end
+    end
   end
 
   test "latest distinguishes no record from an unavailable collection" do
@@ -64,8 +84,20 @@ defmodule Jido.Memory.AccessTest do
     assert {:ok, [%{key: "untagged"}, %{key: "tagged"}]} = Memory.recall(agent, :topics)
   end
 
+  test "an Action context reads the same records as the Agent it runs on" do
+    assert {:ok, agent} = Memory.put(Juror.instantiate!(id: "context"), :beliefs, "a", %{note: "A"})
+    assert {:ok, agent} = Memory.put(agent, :beliefs, "b", %{note: "B"})
+
+    assert {:ok, _agent, [%{signal: reply}]} = Juror.cmd(agent, Juror.read_signal!(%{}))
+    assert {:ok, records} = Memory.recall(agent, :beliefs)
+
+    assert %{records: ^records, latest: {:ok, %{note: "B"}}, writable: {:error, {:put_disabled, :internal}}} =
+             reply.data
+  end
+
   test "recall needs an Agent or an Action context with the memory plugin" do
     assert {:error, :memory_unavailable} = Memory.recall(%{agent_state: %{}}, :beliefs)
+    assert {:error, :memory_unavailable} = Memory.recall(%{agent_state: %{memory: %{}}, plugin_inputs: %{}}, :beliefs)
   end
 
   test "a running AgentServer commits the same Signal and rejects writes outside the grant" do

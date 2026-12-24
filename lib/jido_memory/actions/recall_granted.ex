@@ -32,8 +32,7 @@ defmodule Jido.Memory.Actions.RecallGranted do
     end
   end
 
-  defp read_grant(%{plugin_inputs: %{Plugin => %{prepared: %{reads: reads}}}}, grant), do: Map.get(reads, grant)
-  defp read_grant(_context, _grant), do: nil
+  defp read_grant(context, grant), do: Map.get(Plugin.prepared(context, :reads), grant)
 
   defp recall(grant, read, where, context) do
     case Memory.recall(context, read.collection, where: where, limit: read.limit) do

@@ -97,6 +97,38 @@ defmodule Jido.Memory.Plugin do
     end)
   end
 
+  # Jido.Memory and the memory Actions read the Plugin's data through these
+  # accessors so the layout of its Agent data and prepared input stays here.
+  @doc false
+  @spec memory_view(Agent.t() | map()) :: {:ok, map(), map(), atom() | nil} | {:error, :memory_unavailable}
+  def memory_view(%Agent{plugins: plugins, state: %{memory: memory}}) do
+    case Enum.find(plugins, &(&1.provider == __MODULE__)) do
+      %{data: %{collections: collections}} -> {:ok, collections, memory, nil}
+      _ -> {:error, :memory_unavailable}
+    end
+  end
+
+  def memory_view(%{agent_state: %{memory: memory}} = context) do
+    case input(context) do
+      %{prepared: %{collections: collections}} = input -> {:ok, collections, memory, Map.get(input, :runtime)}
+      _ -> {:error, :memory_unavailable}
+    end
+  end
+
+  def memory_view(_source), do: {:error, :memory_unavailable}
+
+  @doc false
+  @spec prepared(map(), :reads | :bindings) :: map()
+  def prepared(context, key) when key in [:reads, :bindings] do
+    case input(context) do
+      %{prepared: %{^key => value}} when is_map(value) -> value
+      _ -> %{}
+    end
+  end
+
+  defp input(%{plugin_inputs: %{__MODULE__ => input}}), do: input
+  defp input(_context), do: nil
+
   @doc false
   def fetch_collection(collections, name) do
     case Map.fetch(collections, name) do
@@ -206,7 +238,7 @@ defmodule Jido.Memory.Plugin do
   defp validate_store(name, %{store: {adapter, config}} = collection, fields)
        when map_size(collection) == 2 and is_atom(adapter) and is_map(config) and not is_struct(config) do
     with {:module, ^adapter} <- Code.ensure_compiled(adapter),
-         true <- function_exported?(adapter, :recall, 5) and function_exported?(adapter, :validate_config, 1),
+         true <- Jido.Memory.Store.implemented?(adapter),
          :ok <- adapter.validate_config(config),
          :ok <- Jido.Memory.Store.validate_schema_fields(collection, Keyword.keys(fields)) do
       :ok

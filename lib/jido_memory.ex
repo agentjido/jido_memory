@@ -72,7 +72,7 @@ defmodule Jido.Memory do
   @doc false
   @spec writable(Agent.instance() | map(), atom()) :: :ok | {:error, term()}
   def writable(source, name) do
-    with {:ok, collections, _, _} <- memory_view(source),
+    with {:ok, collections, _, _} <- Plugin.memory_view(source),
          {:ok, definition} <- Plugin.fetch_collection(collections, name) do
       if definition[:put] == true, do: :ok, else: {:error, {:put_disabled, name}}
     end
@@ -101,7 +101,7 @@ defmodule Jido.Memory do
   """
   @spec recall(Agent.instance() | map(), atom(), keyword()) :: {:ok, [entry()]} | {:error, term()}
   def recall(source, collection, opts \\ []) do
-    with {:ok, collections, memory, runtime} <- memory_view(source),
+    with {:ok, collections, memory, runtime} <- Plugin.memory_view(source),
          {:ok, %{schema: schema} = definition} <- Plugin.fetch_collection(collections, collection),
          {:ok, opts} <- Agent.Schema.options(opts, [:where, :limit]),
          limit = Map.get(opts, :limit, @default_limit),
@@ -141,29 +141,11 @@ defmodule Jido.Memory do
   """
   @spec operation(map(), :source | :index | :graph, atom(), atom()) :: {:ok, module()} | {:error, term()}
   def operation(context, kind, name, operation) do
-    with %{plugin_inputs: %{Plugin => %{prepared: %{bindings: bindings}}}} <- context,
-         target when is_atom(target) and not is_nil(target) <- get_in(bindings, [kind, name, operation]) do
-      {:ok, target}
-    else
+    case get_in(Plugin.prepared(context, :bindings), [kind, name, operation]) do
+      target when is_atom(target) and not is_nil(target) -> {:ok, target}
       _ -> {:error, {:memory_operation_unavailable, kind, name, operation}}
     end
   end
-
-  defp memory_view(%Agent{plugins: plugins, state: %{memory: memory}}) do
-    case Enum.find(plugins, &(&1.provider == Plugin)) do
-      %{data: %{collections: collections}} -> {:ok, collections, memory, nil}
-      nil -> {:error, :memory_unavailable}
-    end
-  end
-
-  defp memory_view(%{
-         agent_state: %{memory: memory},
-         plugin_inputs: %{Plugin => %{prepared: %{collections: collections}} = input}
-       }) do
-    {:ok, collections, memory, Map.get(input, :runtime)}
-  end
-
-  defp memory_view(_source), do: {:error, :memory_unavailable}
 
   defp read_records(definition, memory, runtime, collection, where, limit, context) do
     case Map.get(definition, :store, :agent_state) do
@@ -172,7 +154,7 @@ defmodule Jido.Memory do
         {:ok, Enum.take(records, limit)}
 
       {adapter, config} when runtime == :live ->
-        case adapter.recall(config, collection, where, limit, context) do
+        case Store.recall(adapter, config, collection, %{where: where, limit: limit}, context) do
           {:ok, records} ->
             if valid_records?(records, definition.schema, where, limit),
               do: {:ok, Enum.map(records, &Map.take(&1, [:key, :value, :source_signal_id]))},
