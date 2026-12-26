@@ -107,7 +107,13 @@ jobs:
           MEMORY_ARCANA: "1"
         run: |
           for project in ecto arcana ash kg mempalace; do
-            (cd "examples/integrations/$project" && mix deps.get --check-locked && mix compile)
+            (
+              cd "examples/integrations/$project"
+              mix deps.get --check-locked
+              echo "Auditing examples/integrations/$project/mix.lock"
+              mix hex.audit
+              mix compile
+            )
           done
 
       # Reads saved evidence only. Live LLM reviews never run in CI.
