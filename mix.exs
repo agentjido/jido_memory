@@ -87,6 +87,7 @@ defmodule JidoMemory.MixProject do
         "README.md",
         "CONTRIBUTING.md",
         "CHANGELOG.md",
+        "guides/jido_memory_2_preview.md",
         "guides/upgrading_to_2.md",
         "docs/plans/jido-v3-memory-dsl.md",
         "docs/examples-ladder.md"
@@ -94,7 +95,11 @@ defmodule JidoMemory.MixProject do
       main: "readme",
       source_ref: "main",
       groups_for_extras: [
-        Guides: ["guides/upgrading_to_2.md", "docs/examples-ladder.md"],
+        Guides: [
+          "guides/jido_memory_2_preview.md",
+          "guides/upgrading_to_2.md",
+          "docs/examples-ladder.md"
+        ],
         Design: ["docs/plans/jido-v3-memory-dsl.md"],
         "About the project": ["CONTRIBUTING.md", "CHANGELOG.md"]
       ],
