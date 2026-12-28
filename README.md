@@ -513,10 +513,12 @@ covers runtime options and provider selection.
   and 28, 1.19 on OTP 28, and 1.20 on OTP 29.
 - **Maintenance:** the 1.x line, for Jido 2.x, is maintained on the
   [`v2.x` branch](https://github.com/agentjido/jido_memory/tree/v2.x).
-  Jido Memory 2.0.0, for Jido v3, is in development on `main` and is not yet
-  published; no end date for 1.x has been announced.
-- **Security:** the repository has no published security policy or private
-  reporting channel yet. Don't post vulnerability details in a public issue.
+  It gets bug and security fixes until 2.0.0 ships, then security fixes only
+  for 6 months. Jido Memory 2.0.0, for Jido v3, is in development on `main`
+  and is not yet published.
+- **Security:** report vulnerabilities privately as described in the
+  [security policy](https://github.com/agentjido/jido_memory/blob/main/SECURITY.md),
+  never in a public issue.
 - **Changes:** see the
   [changelog](https://github.com/agentjido/jido_memory/blob/v1.0.1/CHANGELOG.md).
 
