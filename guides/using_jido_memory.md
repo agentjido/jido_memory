@@ -133,15 +133,15 @@ core `jido_memory` into a backend adapter matrix.
 
 ## Agent Action Surface
 
-The plugin exposes these signal routes:
+The plugin exposes these signal routes, with no `memory.` prefix:
 
-- `memory.remember`
-- `memory.retrieve`
-- `memory.forget`
+- `remember`
+- `retrieve`
+- `forget`
 
 The canonical action/result pairing is:
 
-- `memory.retrieve` returns `%{memory_result: %Jido.Memory.RetrieveResult{}}`
+- `retrieve` returns `%{memory_result: %Jido.Memory.RetrieveResult{}}`
 
 ## Optional Capability APIs
 

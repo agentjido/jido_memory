@@ -137,11 +137,12 @@ alias Jido.Memory.Store.ETS
 
 ### 5. Use memory through the agent
 
-The plugin exposes memory actions under the `memory.*` signal namespace:
+The plugin routes these Signal types to its memory actions. The route names
+have no `memory.` prefix:
 
-- `memory.remember`
-- `memory.retrieve`
-- `memory.forget`
+- `remember`
+- `retrieve`
+- `forget`
 
 ```elixir
 alias Jido.Signal
@@ -149,7 +150,7 @@ alias Jido.Signal
 {:ok, _agent} =
   Jido.AgentServer.call(
     pid,
-    Signal.new!("memory.remember", %{
+    Signal.new!("remember", %{
       class: :semantic,
       kind: :fact,
       text: "The user prefers concise answers.",
@@ -160,7 +161,7 @@ alias Jido.Signal
 {:ok, agent_after_retrieve} =
   Jido.AgentServer.call(
     pid,
-    Signal.new!("memory.retrieve", %{
+    Signal.new!("retrieve", %{
       text_contains: "concise",
       limit: 5
     })
@@ -241,9 +242,9 @@ These are what `BasicPlugin` exposes on the agent.
 
 Expected action behavior:
 
-- `memory.remember` writes one record and returns `last_memory_id`
-- `memory.retrieve` returns `%{memory_result: %Jido.Memory.RetrieveResult{}}`
-- `memory.forget` deletes one record and returns `last_memory_deleted?`
+- `remember` writes one record and returns `last_memory_id`
+- `retrieve` returns `%{memory_result: %Jido.Memory.RetrieveResult{}}`
+- `forget` deletes one record and returns `last_memory_deleted?`
 
 This is the primary developer experience for agent-side memory in core.
 

@@ -136,9 +136,9 @@ Canonical plugin surface:
 
 Canonical actions:
 
-- `memory.remember`
-- `memory.retrieve`
-- `memory.forget`
+- `remember`
+- `retrieve`
+- `forget`
 
 ## Common vs Provider-Direct Boundaries
 
@@ -386,7 +386,7 @@ Add canonical plugin:
 
 Add actions:
 
-- `memory.retrieve`
+- `retrieve`
 
 Deliverables:
 
@@ -537,7 +537,7 @@ Suggested incremental PRs:
 2. provider core and `Provider.Basic`
 3. typed retrieval and provider metadata structs
 4. runtime provider dispatch and compatibility shims
-5. provider-aware plugin and `memory.retrieve`
+5. provider-aware plugin and `retrieve`
 6. provider contract tests
 7. harvested long-term/tiered concepts from `jido_memory_os`
 8. `jido_memory_mempalace`
