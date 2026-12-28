@@ -394,7 +394,9 @@ end
 The first run prints `Nothing stored yet`. Every later run prints
 `Found from an earlier run: Contact by email`, read from Redis by a new BEAM.
 Writing the same `id` again replaces the record. Remove the example's keys with
-`redis-cli --scan --pattern 'readme:memory:*' | xargs redis-cli del`.
+`redis-cli --scan --pattern 'readme:memory:*' | xargs redis-cli del`. The
+[Basic Provider guide](https://hexdocs.pm/jido_memory/1.0.1/basic_provider.html)
+covers the Redis store's options and the `:redis` provider.
 
 > **Important:** In 1.0.1 the Redis and Postgres stores decode records with
 > `:erlang.binary_to_term(binary, [:safe])`, which rejects any atom the VM
