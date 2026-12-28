@@ -25,7 +25,7 @@ defmodule Jido.Memory.Store.Postgres do
 
   @behaviour Jido.Memory.Store
 
-  alias Jido.Memory.{Query, Record}
+  alias Jido.Memory.{Helpers, Query, Record}
 
   @default_table "jido_memory_records"
   @identifier_pattern ~r/^[A-Za-z_][A-Za-z0-9_]*$/
@@ -306,7 +306,7 @@ defmodule Jido.Memory.Store.Postgres do
   end
 
   defp decode_record(binary) do
-    case safe_binary_to_term(binary) do
+    case Helpers.decode_stored_term(binary) do
       {:ok, %Record{} = record} -> {:ok, record}
       {:ok, _other} -> {:error, :invalid_record}
       {:error, _reason} = error -> error
@@ -543,11 +543,5 @@ defmodule Jido.Memory.Store.Postgres do
       table_prefix_length = max(1, 62 - byte_size(suffix))
       "#{String.slice(table, 0, table_prefix_length)}_#{suffix}"
     end
-  end
-
-  defp safe_binary_to_term(binary) do
-    {:ok, :erlang.binary_to_term(binary, [:safe])}
-  rescue
-    ArgumentError -> {:error, :invalid_term}
   end
 end
