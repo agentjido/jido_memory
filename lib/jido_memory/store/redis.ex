@@ -31,7 +31,7 @@ defmodule Jido.Memory.Store.Redis do
 
   @behaviour Jido.Memory.Store
 
-  alias Jido.Memory.{Query, Record}
+  alias Jido.Memory.{Helpers, Query, Record}
 
   @default_prefix "jido:memory"
   @expiry_key_suffix "z:expires"
@@ -272,7 +272,7 @@ defmodule Jido.Memory.Store.Redis do
         :not_found
 
       {:ok, binary} when is_binary(binary) ->
-        case safe_binary_to_term(binary) do
+        case Helpers.decode_stored_term(binary) do
           {:ok, %Record{} = record} -> {:ok, record}
           {:ok, _other} -> {:error, :invalid_record}
           {:error, _reason} = error -> error
@@ -299,7 +299,7 @@ defmodule Jido.Memory.Store.Redis do
         nil
 
       {:ok, binary} when is_binary(binary) ->
-        case safe_binary_to_term(binary) do
+        case Helpers.decode_stored_term(binary) do
           {:ok, %{} = metadata} -> normalize_index_metadata(metadata)
           _ -> nil
         end
@@ -585,18 +585,12 @@ defmodule Jido.Memory.Store.Redis do
   defp expiry_member(namespace, id), do: :erlang.term_to_binary({namespace, id})
 
   defp decode_expiry_member(member) when is_binary(member) do
-    case safe_binary_to_term(member) do
+    case Helpers.decode_stored_term(member) do
       {:ok, {namespace, id}} when is_binary(namespace) and is_binary(id) ->
         {:ok, {namespace, id}}
 
       _ ->
         {:error, :invalid_expiry_member}
     end
-  end
-
-  defp safe_binary_to_term(binary) do
-    {:ok, :erlang.binary_to_term(binary, [:safe])}
-  rescue
-    ArgumentError -> {:error, :invalid_term}
   end
 end

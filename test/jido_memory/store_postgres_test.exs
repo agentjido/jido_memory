@@ -4,7 +4,7 @@ defmodule Jido.Memory.StorePostgresTest do
   alias Jido.Memory.Query
   alias Jido.Memory.Record
   alias Jido.Memory.Store.Postgres
-  alias JidoMemory.Test.MockPostgres
+  alias JidoMemory.Test.{FreshVM, MockPostgres}
 
   defmodule Repo, do: nil
 
@@ -99,6 +99,26 @@ defmodule Jido.Memory.StorePostgresTest do
              insert.params
 
     assert {:ok, %Record{id: "pg-lifecycle", tags: ["weather"]}} = safe_binary_to_term(binary)
+  end
+
+  test "reads records whose atoms a fresh VM has not created yet", %{pid: pid, opts: opts, namespace: namespace} do
+    record = Record.new!(%{id: "fresh-vm", namespace: namespace, kind: :fresh_vm_postgres_kind, text: "stored"})
+    assert {:ok, _} = Postgres.put(record, opts)
+
+    new_kind = FreshVM.unused_name_like(:fresh_vm_postgres_kind)
+
+    Agent.update(pid, fn state ->
+      rows =
+        Map.new(state.rows, fn {key, row} ->
+          {key, %{row | record: FreshVM.forget_atom(row.record, :fresh_vm_postgres_kind, new_kind)}}
+        end)
+
+      %{state | rows: rows}
+    end)
+
+    assert {:ok, %Record{text: "stored", kind: kind}} = Postgres.get({namespace, "fresh-vm"}, opts)
+    assert Atom.to_string(kind) == new_kind
+    assert {:ok, [%Record{id: "fresh-vm"}]} = Postgres.query(Query.new!(%{namespace: namespace}), opts)
   end
 
   test "overwriting a record replaces queryable fields and payload", %{opts: opts, namespace: namespace} do

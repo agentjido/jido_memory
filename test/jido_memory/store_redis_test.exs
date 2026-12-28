@@ -4,7 +4,7 @@ defmodule Jido.Memory.StoreRedisTest do
   alias Jido.Memory.Query
   alias Jido.Memory.Record
   alias Jido.Memory.Store.Redis
-  alias JidoMemory.Test.MockRedis
+  alias JidoMemory.Test.{FreshVM, MockRedis}
 
   setup do
     {:ok, pid} = MockRedis.start_link()
@@ -197,6 +197,24 @@ defmodule Jido.Memory.StoreRedisTest do
     assert {:ok, 1} = Redis.prune_expired(ttl_opts)
     assert :not_found = Redis.get({namespace, "ttl-only"}, ttl_opts)
     assert {:ok, []} = Redis.query(Query.new!(%{namespace: namespace}), ttl_opts)
+  end
+
+  test "reads records whose atoms a fresh VM has not created yet", %{pid: pid, opts: opts, namespace: namespace} do
+    record = Record.new!(%{id: "fresh-vm", namespace: namespace, kind: :fresh_vm_redis_kind, text: "stored"})
+    assert {:ok, _} = Redis.put(record, opts)
+
+    new_kind = FreshVM.unused_name_like(:fresh_vm_redis_kind)
+
+    Agent.update(pid, fn state ->
+      Map.new(state, fn
+        {key, value} when is_binary(value) -> {key, FreshVM.forget_atom(value, :fresh_vm_redis_kind, new_kind)}
+        entry -> entry
+      end)
+    end)
+
+    assert {:ok, %Record{text: "stored", kind: kind}} = Redis.get({namespace, "fresh-vm"}, opts)
+    assert Atom.to_string(kind) == new_kind
+    assert {:ok, [%Record{id: "fresh-vm"}]} = Redis.query(Query.new!(%{namespace: namespace}), opts)
   end
 
   test "ensure_ready reports missing command_fn" do

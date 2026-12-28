@@ -56,4 +56,72 @@ defmodule Jido.Memory.Helpers do
       _ -> opts
     end
   end
+
+  # A stored record can name atoms, such as an open `kind`, that a freshly
+  # started VM has not created yet, and `[:safe]` decoding rejects those. The
+  # VM that wrote the term already had them, so create the ones the term names,
+  # up to a fixed limit, and decode again with `[:safe]`.
+  @max_new_atoms 256
+
+  @spec decode_stored_term(binary()) :: {:ok, term()} | {:error, :invalid_term}
+  def decode_stored_term(binary) when is_binary(binary) do
+    {:ok, :erlang.binary_to_term(binary, [:safe])}
+  rescue
+    ArgumentError -> decode_with_missing_atoms(binary)
+  end
+
+  defp decode_with_missing_atoms(<<131, rest::binary>> = binary) do
+    with {:ok, atoms, <<>>} <- term_atoms(rest, 1, []),
+         missing = atoms |> Enum.uniq() |> Enum.reject(&existing_atom?/1),
+         true <- length(missing) <= @max_new_atoms do
+      Enum.each(missing, fn {name, encoding} -> :erlang.binary_to_atom(name, encoding) end)
+      {:ok, :erlang.binary_to_term(binary, [:safe])}
+    else
+      _ -> {:error, :invalid_term}
+    end
+  rescue
+    ArgumentError -> {:error, :invalid_term}
+  end
+
+  defp decode_with_missing_atoms(_binary), do: {:error, :invalid_term}
+
+  defp existing_atom?({name, encoding}) do
+    _ = :erlang.binary_to_existing_atom(name, encoding)
+    true
+  rescue
+    ArgumentError -> false
+  end
+
+  # Walks the external term format and collects atom names without creating
+  # them. Terms that `[:safe]` decoding should not accept, such as pids,
+  # references and funs, stop the walk.
+  defp term_atoms(rest, 0, acc), do: {:ok, acc, rest}
+
+  defp term_atoms(<<119, len, name::binary-size(len), rest::binary>>, n, acc),
+    do: term_atoms(rest, n - 1, [{name, :utf8} | acc])
+
+  defp term_atoms(<<118, len::16, name::binary-size(len), rest::binary>>, n, acc),
+    do: term_atoms(rest, n - 1, [{name, :utf8} | acc])
+
+  defp term_atoms(<<115, len, name::binary-size(len), rest::binary>>, n, acc),
+    do: term_atoms(rest, n - 1, [{name, :latin1} | acc])
+
+  defp term_atoms(<<100, len::16, name::binary-size(len), rest::binary>>, n, acc),
+    do: term_atoms(rest, n - 1, [{name, :latin1} | acc])
+
+  defp term_atoms(<<97, _, rest::binary>>, n, acc), do: term_atoms(rest, n - 1, acc)
+  defp term_atoms(<<98, _::32, rest::binary>>, n, acc), do: term_atoms(rest, n - 1, acc)
+  defp term_atoms(<<70, _::64, rest::binary>>, n, acc), do: term_atoms(rest, n - 1, acc)
+  defp term_atoms(<<106, rest::binary>>, n, acc), do: term_atoms(rest, n - 1, acc)
+  defp term_atoms(<<107, len::16, _::binary-size(len), rest::binary>>, n, acc), do: term_atoms(rest, n - 1, acc)
+  defp term_atoms(<<109, len::32, _::binary-size(len), rest::binary>>, n, acc), do: term_atoms(rest, n - 1, acc)
+  defp term_atoms(<<77, len::32, _, _::binary-size(len), rest::binary>>, n, acc), do: term_atoms(rest, n - 1, acc)
+  defp term_atoms(<<110, len, _, _::binary-size(len), rest::binary>>, n, acc), do: term_atoms(rest, n - 1, acc)
+  defp term_atoms(<<111, len::32, _, _::binary-size(len), rest::binary>>, n, acc), do: term_atoms(rest, n - 1, acc)
+  defp term_atoms(<<104, arity, rest::binary>>, n, acc), do: term_atoms(rest, n - 1 + arity, acc)
+  defp term_atoms(<<105, arity::32, rest::binary>>, n, acc), do: term_atoms(rest, n - 1 + arity, acc)
+  defp term_atoms(<<116, pairs::32, rest::binary>>, n, acc), do: term_atoms(rest, n - 1 + 2 * pairs, acc)
+  # A list holds its elements and then its tail.
+  defp term_atoms(<<108, len::32, rest::binary>>, n, acc), do: term_atoms(rest, n + len, acc)
+  defp term_atoms(_binary, _n, _acc), do: :error
 end
