@@ -289,20 +289,23 @@ defmodule Jido.Memory.ExternalStoreTest do
   end
 
   test "ETS distinguishes a stopped owner from an invalid binding" do
-    assert {:error, :invalid_ets_binding} = ETS.validate_config(%{@binding | scope: ""})
+    assert :ok = ETS.validate_config(Map.put(@binding, :timeout, 50))
+
+    for invalid <- [%{@binding | scope: ""}, Map.put(@binding, :timeout, 0), Map.put(@binding, :extra, 1)] do
+      assert {:error, :invalid_ets_binding} = ETS.validate_config(invalid)
+    end
+
     assert {:error, :store_unavailable} = ETS.recall(@binding, :resolutions, %{where: %{}, limit: 1}, %{})
   end
 
   test "a timed-out write can still apply and has a different result from a read timeout" do
     owner = start_supervised!({ETS, name: @binding.name})
+    binding = Map.put(@binding, :timeout, 50)
     assert :ok = :sys.suspend(owner)
 
     try do
-      write = Task.async(fn -> ETS.put(@binding, :resolutions, @record) end)
-      read = Task.async(fn -> ETS.recall(@binding, :resolutions, %{where: %{}, limit: 1}, %{}) end)
-
-      assert {:error, :write_outcome_unknown} = Task.await(write, 7_000)
-      assert {:error, :store_timeout} = Task.await(read, 7_000)
+      assert {:error, :write_outcome_unknown} = ETS.put(binding, :resolutions, @record)
+      assert {:error, :store_timeout} = ETS.recall(binding, :resolutions, %{where: %{}, limit: 1}, %{})
     after
       assert :ok = :sys.resume(owner)
     end
