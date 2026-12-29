@@ -8,6 +8,7 @@ defmodule Jido.Memory.Store.ETS do
 
   A read timeout returns `{:error, :store_timeout}`. A write timeout returns
   `{:error, :write_outcome_unknown}` because the owner can still apply the request.
+  Calls wait 5 seconds unless the binding sets `timeout:` in milliseconds.
   """
 
   use GenServer
@@ -30,17 +31,17 @@ defmodule Jido.Memory.Store.ETS do
   the Ash scope context and returns the same shape.
   """
   @spec put(map(), atom(), Jido.Memory.entry()) :: {:ok, Jido.Memory.entry()} | {:error, term()}
-  def put(%{name: server, scope: scope}, collection, record) when is_binary(scope) and is_atom(collection) do
+  def put(%{scope: scope} = binding, collection, record) when is_binary(scope) and is_atom(collection) do
     with :ok <- Entry.validate(record),
-         :ok <- call(server, {:put, {scope, collection, record.key}, record}, :write_outcome_unknown) do
+         :ok <- call(binding, {:put, {scope, collection, record.key}, record}, :write_outcome_unknown) do
       {:ok, record}
     end
   end
 
   @doc "Deletes a record by key from the binding's scope."
   @spec delete(map(), atom(), String.t()) :: :ok | {:error, term()}
-  def delete(%{name: server, scope: scope}, collection, key) do
-    call(server, {:delete, {scope, collection, key}}, :write_outcome_unknown)
+  def delete(%{scope: scope} = binding, collection, key) do
+    call(binding, {:delete, {scope, collection, key}}, :write_outcome_unknown)
   end
 
   @doc false
@@ -57,15 +58,19 @@ defmodule Jido.Memory.Store.ETS do
 
   @impl Jido.Memory.Store
   def validate_config(%{name: name, scope: scope} = config)
-      when is_atom(name) and name not in [nil, true, false] and is_binary(scope) and byte_size(scope) > 0 and
-             map_size(config) == 2,
-      do: :ok
+      when is_atom(name) and name not in [nil, true, false] and is_binary(scope) and byte_size(scope) > 0 do
+    case Map.drop(config, [:name, :scope]) do
+      options when map_size(options) == 0 -> :ok
+      %{timeout: timeout} = options when map_size(options) == 1 and is_integer(timeout) and timeout > 0 -> :ok
+      _options -> {:error, :invalid_ets_binding}
+    end
+  end
 
   def validate_config(_config), do: {:error, :invalid_ets_binding}
 
   @impl Jido.Memory.Store
-  def recall(%{name: server, scope: scope}, collection, %{where: filters, limit: limit}, _context) do
-    call(server, {:recall, scope, collection, filters, limit}, :store_timeout)
+  def recall(%{scope: scope} = binding, collection, %{where: filters, limit: limit}, _context) do
+    call(binding, {:recall, scope, collection, filters, limit}, :store_timeout)
   end
 
   @impl Jido.Memory.Store
@@ -104,8 +109,8 @@ defmodule Jido.Memory.Store.ETS do
     {:reply, {:ok, records}, table}
   end
 
-  defp call(server, request, timeout_reason) do
-    GenServer.call(server, request)
+  defp call(%{name: server} = binding, request, timeout_reason) do
+    GenServer.call(server, request, Map.get(binding, :timeout, 5_000))
   catch
     :exit, {reason, _call} when reason in [:noproc, :normal, :shutdown] -> {:error, :store_unavailable}
     :exit, {:timeout, _call} -> {:error, timeout_reason}

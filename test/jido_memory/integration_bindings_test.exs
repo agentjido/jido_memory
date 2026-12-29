@@ -130,6 +130,8 @@ defmodule Jido.Memory.IntegrationBindingsTest do
              Memory.access(context, :index, :accounts, :search, %{key: "AC-17"})
   end
 
+  # The durable worker logs its recovery at startup.
+  @tag :capture_log
   test "a bound Flow that waits can start as a durable root through a handoff" do
     instance = __MODULE__.Runtime
 
