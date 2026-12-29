@@ -42,7 +42,7 @@ defmodule JidoMemory.MixProject do
       setup: ["deps.get"],
       "example.memory": ["run examples/00_start_here/00_02_answer_from_memory/run.exs"],
       quality: [
-        "format",
+        "format --check-formatted",
         "credo --strict",
         "dialyzer",
         "test",
