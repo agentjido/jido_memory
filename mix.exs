@@ -72,7 +72,7 @@ defmodule JidoMemory.MixProject do
       {:git_ops, "~> 2.9", only: :dev, runtime: false},
       {:doctor, "~> 0.22", only: [:dev, :test], runtime: false},
       {:excoveralls, "~> 0.18", only: [:dev, :test]},
-      {:plumbline, "1.0.0-rc.1", only: plumbline_envs(), runtime: false}
+      {:plumbline, "1.0.0-rc.3", only: plumbline_envs(), runtime: false}
     ]
   end
 
