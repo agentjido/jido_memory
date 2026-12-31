@@ -65,6 +65,7 @@ defmodule JidoMemory.MixProject do
   defp deps do
     [
       {:jido, "== 3.0.0-beta.3"},
+      {:zoi, "0.20.1", override: true},
       # Dev & test
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},

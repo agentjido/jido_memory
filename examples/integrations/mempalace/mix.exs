@@ -12,7 +12,7 @@ defmodule JidoMemory.Examples.MemPalace.MixProject do
         {:ecto_sql, "~> 3.14"},
         {:ecto_sqlite3, "~> 0.26.0"},
         {:postgrex, "~> 0.23.1"},
-        {:zoi, "~> 0.19.0"}
+        {:zoi, "0.20.1", override: true}
       ]
     ]
   end

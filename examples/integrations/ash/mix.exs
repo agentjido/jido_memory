@@ -10,6 +10,7 @@ defmodule JidoMemory.Examples.Ash.MixProject do
         [
           {:jido_memory, path: "../../.."},
           {:ash_jido, path: ash_jido_path()},
+          {:zoi, "0.20.1", override: true},
           {:simple_sat, "~> 0.1"}
         ] ++ arcana()
     ]
